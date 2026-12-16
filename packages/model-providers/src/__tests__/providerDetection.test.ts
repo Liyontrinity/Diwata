@@ -53,6 +53,25 @@ describe('deployment evidence', () => {
   });
 });
 
+describe('FreeLLMAPI local preset', () => {
+  it('provides an editable OpenAI-compatible loopback endpoint for all supported agents', () => {
+    const preset = presets.find(candidate => candidate.id === 'freellmapi');
+    expect(preset).toBeDefined();
+    expect(preset).toMatchObject({ name: 'FreeLLMAPI (Local)', authMethod: 'apiKey', regionHint: 'dev' });
+    for (const agent of ['claude-code', 'codex', 'pi'] as const) {
+      expect(preset!.runtimes[agent]).toMatchObject({
+        baseUrl: 'http://127.0.0.1:3001/v1',
+        baseUrlEditable: true,
+        wireProtocol: 'openai-chat',
+        modelsUrl: 'http://127.0.0.1:3001/v1/models',
+        models: [],
+      });
+    }
+    expect(classifyProviderAddress(preset!)).toBe('manual');
+    expect(matchOfficialProviders('http://127.0.0.1:3001/v1', presets)).toEqual([]);
+  });
+});
+
 describe('catalog mapping independent of desktop platform', () => {
   it.each([
     ['https://ark.cn-beijing.volces.com/api/v3', 'volcengine-api'],
