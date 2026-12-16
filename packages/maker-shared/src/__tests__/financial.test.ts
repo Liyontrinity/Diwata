@@ -107,4 +107,17 @@ describe('financial permission evaluation', () => {
     expect(evaluateFinancialPermission(readGrant, { ...request, capability: 'execute', operation: 'order.submit' }, 500))
       .toEqual({ allowed: false, reason: 'capability-mismatch' });
   });
+  it('fails closed on malformed runtime requests, grants, and clock values', () => {
+    expect(evaluateFinancialPermission(grant, null, 500)).toEqual({ allowed: false, reason: 'invalid-request' });
+    expect(evaluateFinancialPermission({
+      ...grant,
+      operations: ['order.submit', 'unlisted'] as unknown as FinancialPermissionGrant['operations'],
+    }, request, 500)).toEqual({ allowed: false, reason: 'invalid-grant' });
+    expect(evaluateFinancialPermission({
+      ...grant,
+      allowedInstrumentIds: [null] as unknown as readonly string[],
+    }, request, 500)).toEqual({ allowed: false, reason: 'invalid-grant' });
+    expect(evaluateFinancialPermission(grant, request, Number.NaN)).toEqual({ allowed: false, reason: 'invalid-time' });
+  });
+
 });
