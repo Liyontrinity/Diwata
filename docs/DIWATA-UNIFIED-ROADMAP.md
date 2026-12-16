@@ -162,3 +162,86 @@ Migration rules:
 - Provider quotas, terms, region restrictions, and session accounting are accurate and auditable.
 - Every feature has automated tests where possible and a clear manual test plan for device-specific behavior.
 - Existing Cindy workflows remain functional; no parallel second agent core is introduced.
+
+## Workstream G — DIWATA Autonomous Trading and Personal Wealth Manager
+
+DIWATA's primary product mission is to act as the user's autonomous digital trading and personal-finance/wealth-management agent. This workstream is the central product priority; mobile-to-PC, DIWATA OS, cloud gaming, and general-purpose assistance remain complementary workstreams.
+
+### Financial account and service connectivity
+- Build a provider-neutral financial integration layer using official APIs, supported MCP servers, plugins, OAuth, and documented partner interfaces.
+- Discover and connect eligible brokerages, exchanges, banks, e-wallets, savings products, insurers, budgeting services, tax/accounting tools, and legitimate passive-income platforms.
+- Maintain a capability and permissions registry per connection: read-only, research, trade, transfer, payment, policy servicing, or unsupported. Never infer permissions from a successful login.
+- Prefer read-only access by default. Use least-privilege OAuth scopes and separate credentials/tokens per institution and capability.
+- Never collect, store, or replay banking passwords, one-time passwords, recovery codes, card security codes, or session cookies as a substitute for official authorization.
+- Respect institution, exchange, broker, insurer, app-store, regional, licensing, KYC/AML, and API terms. If no supported API exists, provide a transparent manual handoff rather than brittle or prohibited automation.
+
+### Trading and investment operations
+- Market monitoring, watchlists, price/volume alerts, portfolio aggregation, research, news/event monitoring, asset screening, strategy backtesting, paper trading, and risk analytics.
+- Support equities, funds, bonds, cash products, currencies, and digital assets only where the connected provider and applicable law permit them.
+- Strategy engine must expose assumptions, data timestamps, fees, spreads, slippage, liquidity, tax considerations, and uncertainty. Historical performance must never be presented as a guarantee.
+- Provide position sizing, diversification, concentration checks, drawdown analysis, exposure limits, and portfolio-level risk controls before any live order.
+- Live order execution is opt-in per account and strategy, with explicit instrument/market eligibility, maximum order value, daily turnover, exposure, and loss/drawdown limits.
+- Enforce a hard kill switch, pause-on-stale-data behavior, duplicate-order protection, idempotency where supported, order reconciliation, and immutable action/audit records.
+- Begin with read-only aggregation and paper trading. Live trading remains disabled until the user separately enables it, configures limits, and confirms the exact broker/account and strategy permissions.
+- Never promise profit, guaranteed passive income, loss prevention, or reliable prediction. Do not use leverage, margin, derivatives, or high-risk instruments by default; require explicit opt-in and provider/legal eligibility checks.
+
+### Personal finance and wealth management
+- Consolidated financial dashboard for balances, cash flow, income, spending, debts, recurring bills, subscriptions, savings, investments, insurance, and financial goals.
+- Budgeting, expense categorization, bill reminders, cash-flow forecasts, emergency-fund planning, savings targets, and recurring contribution planning.
+- Compare savings accounts, time deposits, government securities, funds, insurance products, and other eligible services using current fees, rates, lockups, coverage, exclusions, liquidity, and provider terms.
+- Insurance inventory and policy reminders: coverage summary, premiums, renewal dates, beneficiaries where supported, exclusions, and claims-document checklists. Do not autonomously purchase, cancel, surrender, or materially change coverage.
+- Passive-income opportunity research must disclose capital requirements, lockups, counterparty/platform risk, liquidity, fees, taxes, and realistic downside scenarios. Screen out scams, pyramid schemes, deceptive yield claims, and unauthorized providers.
+- Support local currency, localization, and institution-specific features without hard-coding the Philippines as the only supported market. Clearly label unsupported services and unavailable integrations.
+- Generate explainable monthly/quarterly financial reports and maintain a user-correctable record of source transactions and derived classifications.
+
+### Autonomy and financial safety model
+- Separate capabilities into observe, analyze, recommend, prepare, and execute. Read-only observation and analysis may run automatically within granted scopes.
+- Require the user's explicit, separate authorization before enabling live trading, transfers, payments, purchases, insurance changes, or other movement of funds or binding financial commitments.
+- After opt-in, only narrowly pre-authorized, bounded actions may execute automatically within user-defined limits. Require renewed confirmation for new accounts, new instruments/strategies, changed risk limits, withdrawals, beneficiaries, loans, leverage, policy cancellation, or any action outside the grant.
+- Provide a per-account permission matrix, action preview, configurable spending/trading limits, daily and monthly caps, cooling-off controls, emergency stop, revocation, and a complete searchable audit log.
+- Detect stale, conflicting, missing, delayed, or anomalous financial data and fail closed: do not trade or move funds when balances, quotes, permissions, market status, or account state cannot be verified.
+- Require reconciliation against the institution's authoritative transaction/order status. Never report a pending order, transfer, payment, or policy change as completed until confirmed by the provider.
+- Keep user funds and assets at their regulated institutions. DIWATA should not custody assets, pool customer money, impersonate the user, bypass MFA, or retain withdrawal authority by default.
+- Provide neutral decision support and disclose uncertainty, conflicts, fees, and jurisdictional limitations. Do not present DIWATA as a licensed financial adviser, broker, insurer, or fiduciary unless the relevant legal and licensing requirements are actually met.
+
+## Workstream H — Lightweight Runtime and 300–500 MB RAM Target
+
+The resident DIWATA application/runtime should target a 300–500 MB RAM envelope on supported mobile devices. This is an engineering budget to validate through profiling, not a guarantee that every workload, connected application, browser, or local model fits within it.
+
+### Runtime design
+- Keep the always-resident core small: session orchestration, permission enforcement, scheduler coordination, lightweight storage access, and event routing.
+- Load provider adapters, MCP clients, browser automation, financial analytics, gaming components, and optional UI modules on demand; unload or suspend them when idle.
+- Prefer remote inference through configured providers (including FreeLLMAPI) or explicitly user-selected local models. Do not bundle a large model into the base mobile runtime.
+- Use bounded queues, backpressure, streaming, pagination, incremental sync, compact schemas, and explicit concurrency limits.
+- Reuse the existing canonical database, session/memory model, scheduler, provider registry, and plugin/MCP protocol. Avoid duplicate caches, databases, background workers, and state stores.
+- Use SQLite indexes and incremental queries; compact and rotate logs; apply retention policies to transient telemetry; never discard financial audit records required for reconciliation.
+- Separate optional heavy workloads into isolated, short-lived workers or remote execution. Enforce memory budgets and cancellation; do not allow a browser or model task to destabilize the core agent.
+- Avoid persistent polling where webhooks, institution notifications, push events, or adaptive scheduled sync are available and permitted.
+- Provide low-memory mode, adaptive sync frequency, cache eviction, workload prioritization, and graceful degradation under Android memory pressure.
+
+### Measurement and acceptance
+- Define the 300–500 MB target as the resident DIWATA process group for a named supported device/OS profile, with measurement method and workload stated.
+- Profile cold start, idle, normal multitasking, financial sync, scheduled automation, and peak supported workload on real devices.
+- Publish P50/P95 resident and peak memory, CPU, battery, startup time, network use, and crash/recovery measurements.
+- Treat external apps, Android system services, remote infrastructure, and separately launched user-selected local models as separately accounted workloads; disclose them rather than hiding them from total-system measurements.
+- A release must demonstrate stable operation within the declared budget for its supported baseline profile, or document the measured exception and reduce scope before claiming compliance.
+
+## Updated delivery priority
+
+1. Establish secure financial data aggregation, provider capability registry, permission model, and audit log.
+2. Deliver personal finance dashboard, budgeting, savings goals, and financial reporting.
+3. Deliver investment research, portfolio analytics, alerts, backtesting, and paper trading.
+4. Add bounded, opt-in live trading for supported providers after risk controls, reconciliation, and security review.
+5. Expand savings, insurance, and passive-income integrations according to verified provider support and regional eligibility.
+6. Continue mobile workstation, DIWATA OS, and cloud gaming workstreams without compromising the financial core or memory budget.
+
+## Additional release gates for financial and resource features
+
+- Financial connections use official, user-authorized scopes and secure platform-backed credential storage.
+- Read-only access is the default; live execution is disabled until separately enabled by the user.
+- No unattended withdrawals, new beneficiaries, borrowing, leverage, insurance cancellation, or other high-impact changes.
+- Every live order or financial action is bounded, previewable, auditable, revocable, and reconciled with the provider.
+- Stale or unverifiable market/account data blocks execution.
+- Paper-trading and failure-recovery tests pass before live execution is enabled.
+- The 300–500 MB target is measured on named real-device profiles with reproducible workload definitions; it is not asserted from estimates.
+
