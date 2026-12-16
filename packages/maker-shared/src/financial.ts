@@ -71,6 +71,8 @@ export interface FinancialPermissionRequest {
 
 export type FinancialPermissionDenialReason =
   | 'missing-grant'
+  | 'invalid-request'
+  | 'invalid-time'
   | 'invalid-grant'
   | 'revoked'
   | 'not-yet-active'
@@ -168,24 +170,57 @@ export function compareFinancialMoney(left: unknown, right: unknown): -1 | 0 | 1
   return compareFinancialDecimals(a.amount, b.amount);
 }
 
+function isFinancialCapability(value: unknown): value is FinancialCapability {
+  return typeof value === 'string' && (FINANCIAL_CAPABILITIES as readonly string[]).includes(value);
+}
+
+function isFinancialOperation(value: unknown): value is FinancialOperation {
+  return typeof value === 'string' && (FINANCIAL_OPERATIONS as readonly string[]).includes(value);
+}
+
+function isOptionalStringList(value: unknown): boolean {
+  return value === undefined || (
+    Array.isArray(value)
+    && value.every(item => typeof item === 'string' && item.trim().length > 0)
+  );
+}
+
 function denied(reason: FinancialPermissionDenialReason): FinancialPermissionDecision {
   return { allowed: false, reason };
 }
 
 export function evaluateFinancialPermission(
   grant: FinancialPermissionGrant | null | undefined,
-  request: FinancialPermissionRequest,
+  request: FinancialPermissionRequest | null | undefined,
   nowMs: number,
 ): FinancialPermissionDecision {
   if (!grant) return denied('missing-grant');
+  if (!request || typeof request !== 'object' || Array.isArray(request)
+    || typeof request.userId !== 'string' || !request.userId.trim()
+    || typeof request.providerId !== 'string' || !request.providerId.trim()
+    || typeof request.accountId !== 'string' || !request.accountId.trim()
+    || !isFinancialCapability(request.capability)
+    || !isFinancialOperation(request.operation)
+    || (request.instrumentId !== undefined && (typeof request.instrumentId !== 'string' || !request.instrumentId.trim()))
+    || (request.strategyId !== undefined && (typeof request.strategyId !== 'string' || !request.strategyId.trim()))) {
+    return denied('invalid-request');
+  }
   if (
-    !grant.id || !grant.userId || !grant.providerId || !grant.accountId
+    typeof grant.id !== 'string' || !grant.id.trim()
+    || typeof grant.userId !== 'string' || !grant.userId.trim()
+    || typeof grant.providerId !== 'string' || !grant.providerId.trim()
+    || typeof grant.accountId !== 'string' || !grant.accountId.trim()
+    || !isFinancialCapability(grant.capability)
     || !Number.isFinite(grant.issuedAtMs)
     || !Number.isFinite(grant.expiresAtMs)
     || !Array.isArray(grant.operations)
+    || !grant.operations.every(isFinancialOperation)
+    || !isOptionalStringList(grant.allowedInstrumentIds)
+    || !isOptionalStringList(grant.allowedStrategyIds)
   ) return denied('invalid-grant');
+  if (!Number.isFinite(nowMs)) return denied('invalid-time');
   if (grant.revokedAtMs !== undefined && grant.revokedAtMs !== null) return denied('revoked');
-  if (!Number.isFinite(nowMs) || grant.issuedAtMs > nowMs) return denied('not-yet-active');
+  if (grant.issuedAtMs > nowMs) return denied('not-yet-active');
   if (grant.expiresAtMs <= nowMs) return denied('expired');
   if (
     grant.userId !== request.userId
