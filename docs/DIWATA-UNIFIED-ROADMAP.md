@@ -245,3 +245,14 @@ The resident DIWATA application/runtime should target a 300–500 MB RAM envelop
 - Paper-trading and failure-recovery tests pass before live execution is enabled.
 - The 300–500 MB target is measured on named real-device profiles with reproducible workload definitions; it is not asserted from estimates.
 
+## DIWATA Visual Identity — Pre-colonial Filipino Diwata Hologram
+
+DIWATA's primary on-screen identity is a holographic interpretation of a pre-colonial Filipina diwata. This is the product's visual/persona layer, distinct from the agent's underlying reasoning, permission, financial, and execution systems.
+
+- Establish a culturally researched visual direction drawing from pre-colonial Philippine material culture, textiles, adornment, ornament, natural motifs, and regional artistic traditions. Do not collapse distinct Filipino ethnolinguistic cultures into one supposedly universal costume or invent historical claims.
+- Present the character as a refined holographic projection: translucent light, controlled iridescence, subtle volumetric depth, readable facial expression, and adaptive scale for mobile screens, desktop workspaces, and optional AR interfaces.
+- Keep the design recognizable, legible, performant, and accessible in static, low-motion, low-power, and reduced-transparency modes. The hologram is a visual treatment, not a requirement for expensive real-time 3D rendering.
+- The assistant persona should communicate with clear, systematic, adaptive, multipurpose, and context-aware behavior. Operational capabilities should come from modular tools, explicit policies, tested workflows, and reliable state—not from fictional claims of genius, sentience, omniscience, or guaranteed outcomes.
+- Keep the visual persona separate from authority. A persuasive or humanlike avatar must never obscure risk disclosures, disguise uncertainty, pressure the user, or imply that DIWATA has legal authority over accounts or assets.
+- Allow the user to customize or disable the avatar, animation, voice, and persona presentation without affecting core functionality.
+
