@@ -104,7 +104,6 @@ export function appendPiProviderPresets(presets: readonly ProviderPreset[]): Pro
   if (!ids.has('freellmapi')) out.push({
     id: 'freellmapi',
     name: 'FreeLLMAPI (Local)',
-    regionHint: 'dev',
     authMethod: 'apiKey',
     runtimes: Object.fromEntries(['claude-code', 'codex', 'pi'].map(agent => [agent, {
       baseUrl: 'http://127.0.0.1:3001/v1',
