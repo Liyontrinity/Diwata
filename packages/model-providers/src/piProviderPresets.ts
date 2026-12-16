@@ -101,6 +101,19 @@ export function appendPiProviderPresets(presets: readonly ProviderPreset[]): Pro
       modelsUrl: 'https://inference-api.nousresearch.com/v1/models', models: [],
     }])),
   });
+  if (!ids.has('freellmapi')) out.push({
+    id: 'freellmapi',
+    name: 'FreeLLMAPI (Local)',
+    regionHint: 'global',
+    authMethod: 'apiKey',
+    runtimes: Object.fromEntries(['claude-code', 'codex', 'pi'].map(agent => [agent, {
+      baseUrl: 'http://127.0.0.1:3001/v1',
+      baseUrlEditable: true,
+      wireProtocol: 'openai-chat',
+      modelsUrl: 'http://127.0.0.1:3001/v1/models',
+      models: [],
+    }])),
+  });
   return out.map(preset => ({ ...preset, runtimes: Object.fromEntries(Object.entries(preset.runtimes).map(([agent, runtime]) => {
     if (!runtime) return [agent, runtime];
     return [agent, { ...runtime, models: runtime.models.map(originalModel => {
