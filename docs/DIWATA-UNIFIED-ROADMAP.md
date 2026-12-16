@@ -256,3 +256,7 @@ DIWATA's primary on-screen identity is a holographic interpretation of a pre-col
 - Keep the visual persona separate from authority. A persuasive or humanlike avatar must never obscure risk disclosures, disguise uncertainty, pressure the user, or imply that DIWATA has legal authority over accounts or assets.
 - Allow the user to customize or disable the avatar, animation, voice, and persona presentation without affecting core functionality.
 
+
+## Workstream H — DIWATA Self-Adaptive Core
+
+DIWATA's self-monitoring, self-correcting, self-optimizing, self-adaptive, resource-aware, predictive, proactive, preemptive, and carefully self-evolving behavior is a shared core capability across all workstreams. Implement a guarded MAPE-K feedback loop with independent verification, bounded reversible heuristic experiments, runtime resource awareness, verified self-healing, and a meta-adaptation layer. Self-modification may evolve heuristics and isolated code proposals, but cannot alter permissions, security controls, user instructions, financial limits, or protected release mechanisms. See [DIWATA Self-Adaptive Core — Architecture and Research Notes](DIWATA-SELF-ADAPTIVE-CORE.md) for research, architecture, safety invariants, interfaces, evaluation, and phased delivery. This workstream is additive and does not replace or demote any existing product direction.
