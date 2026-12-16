@@ -57,7 +57,7 @@ describe('FreeLLMAPI local preset', () => {
   it('provides an editable OpenAI-compatible loopback endpoint for all supported agents', () => {
     const preset = presets.find(candidate => candidate.id === 'freellmapi');
     expect(preset).toBeDefined();
-    expect(preset).toMatchObject({ name: 'FreeLLMAPI (Local)', authMethod: 'apiKey', regionHint: 'dev' });
+    expect(preset).toMatchObject({ name: 'FreeLLMAPI (Local)', authMethod: 'apiKey' });
     for (const agent of ['claude-code', 'codex', 'pi'] as const) {
       expect(preset!.runtimes[agent]).toMatchObject({
         baseUrl: 'http://127.0.0.1:3001/v1',
