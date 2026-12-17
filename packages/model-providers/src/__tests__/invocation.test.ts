@@ -396,25 +396,59 @@ describe('resolveModelInvocation — 六元组回落链', () => {
     expect(result.fallbacksApplied).toContain('provider:free-first');
   });
 
-  it('default provider: does not prefer disconnected, suspended, or incompatible FreeLLMAPI routes', () => {
+  it('default provider: does not prefer a disconnected FreeLLMAPI route', () => {
     const entries = providers();
     const template = entries.find((provider) => provider.id === 'xd')!;
     entries.push({
-      ...template,
-      id: 'freellmapi',
-      name: 'FreeLLMAPI',
-      source: 'user',
-      connected: false,
-      suspended: true,
-      access: { kind: 'api' },
+      ...template, id: 'freellmapi', name: 'FreeLLMAPI', source: 'user',
+      connected: false, access: { kind: 'api' },
       models: { 'claude-code': [model('claude-sonnet-4-6')] },
     } as ProviderView);
+    const result = resolveModelInvocation({ model: 'claude-sonnet-4-6' }, SCENARIO, ctx({ providers: entries }));
+    expect(result.providerId).not.toBe('freellmapi');
+    expect(result.fallbacksApplied).not.toContain('provider:free-first');
+  });
+
+  it('default provider: does not prefer a suspended FreeLLMAPI route', () => {
+    const entries = providers();
+    const template = entries.find((provider) => provider.id === 'xd')!;
+    entries.push({
+      ...template, id: 'freellmapi', name: 'FreeLLMAPI', source: 'user',
+      connected: true, suspended: true, access: { kind: 'api' },
+      models: { 'claude-code': [model('claude-sonnet-4-6')] },
+    } as ProviderView);
+    const result = resolveModelInvocation({ model: 'claude-sonnet-4-6' }, SCENARIO, ctx({ providers: entries }));
+    expect(result.providerId).not.toBe('freellmapi');
+    expect(result.fallbacksApplied).not.toContain('provider:free-first');
+  });
+
+  it('default provider: does not prefer FreeLLMAPI when it lacks the selected model', () => {
+    const entries = providers();
+    const template = entries.find((provider) => provider.id === 'xd')!;
+    entries.push({
+      ...template, id: 'freellmapi', name: 'FreeLLMAPI', source: 'user',
+      connected: true, access: { kind: 'api' },
+      models: { 'claude-code': [model('another-model')] },
+    } as ProviderView);
+    const result = resolveModelInvocation({ model: 'claude-sonnet-4-6' }, SCENARIO, ctx({ providers: entries }));
+    expect(result.providerId).not.toBe('freellmapi');
+    expect(result.fallbacksApplied).not.toContain('provider:free-first');
+  });
+
+  it('default provider: preserves an explicit provider choice over FreeLLMAPI preference', () => {
+    const entries = providers();
+    const template = entries.find((provider) => provider.id === 'xd')!;
+    entries.push({
+      ...template, id: 'freellmapi', name: 'FreeLLMAPI', source: 'user',
+      connected: true, access: { kind: 'api' },
+      models: { 'claude-code': [model('claude-opus-5')] },
+    } as ProviderView);
     const result = resolveModelInvocation(
-      { model: 'claude-sonnet-4-6' },
+      { model: 'claude-opus-5', providerId: 'anthropic' },
       SCENARIO,
       ctx({ providers: entries }),
     );
-    expect(result.providerId).not.toBe('freellmapi');
+    expect(result.providerId).toBe('anthropic');
     expect(result.fallbacksApplied).not.toContain('provider:free-first');
   });
 
