@@ -220,12 +220,26 @@ export function resolveModelInvocation(
       }
     } else {
       const offering = rail.filter((p) => chatModelOn(p) !== undefined);
-      const downstream = offering.find((p) => p.id === nativeDefaultSourceId(offering, agentKind));
-      if (downstream !== undefined && !visiblyOffers(downstream)) {
-        const alternatives = rail.filter(visiblyOffers);
-        if (alternatives.length > 0) {
-          providerId = nativeDefaultSourceId(alternatives, agentKind) ?? alternatives[0].id;
-          fallbacks.push('provider:visible-fallback');
+      // Prefer the user's connected FreeLLMAPI gateway for the selected model.
+      // This is only a default-route preference: explicit provider choices win,
+      // and disconnected, suspended, hidden, or incompatible routes are excluded.
+      const freeFirst = offering.find((p) =>
+        p.id === 'freellmapi' &&
+        p.connected &&
+        p.suspended !== true &&
+        visiblyOffers(p),
+      );
+      if (freeFirst !== undefined) {
+        providerId = freeFirst.id;
+        fallbacks.push('provider:free-first');
+      } else {
+        const downstream = offering.find((p) => p.id === nativeDefaultSourceId(offering, agentKind));
+        if (downstream !== undefined && !visiblyOffers(downstream)) {
+          const alternatives = rail.filter(visiblyOffers);
+          if (alternatives.length > 0) {
+            providerId = nativeDefaultSourceId(alternatives, agentKind) ?? alternatives[0].id;
+            fallbacks.push('provider:visible-fallback');
+          }
         }
       }
     }
