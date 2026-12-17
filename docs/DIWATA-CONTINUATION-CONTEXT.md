@@ -123,13 +123,16 @@ Engineering interpretation:
 | #3 | Closed, merged | Holographic diwata visual identity | Documentation merged; avatar not implemented by this PR. |
 | #4 | Closed, merged | Financial agent architecture | Documentation merged; no financial connector or execution implemented. |
 | #5 | Open, draft | Shared financial domain contracts | Source/tests on branch; package test/typecheck still required. |
-| #6 | Open, draft | FreeLLMAPI provider preset | Added Arena API preset and focused test to the same branch during this consolidation; no repository CI/test run verified yet. |
+| #6 | Closed, not merged | Earlier FreeLLMAPI/Arena provider attempt | Superseded by PR #10 because its branch had diverged from main; no changes merged from #6. |
 | #7 | Closed, merged | Guarded self-adaptive core architecture | Documentation merged. |
 | #8 | Open, draft | Guarded runtime adaptation planner | Planner and host telemetry bridge are declarative/planning-only; no live actuators, durable journal adapter, Android/iOS sensors, process RSS measurement, or automatic rollback execution. Full workspace validation remains outstanding. |
+| #9 | Open, draft | Compact project context and Arena brain architecture | Documentation-only; based directly on main. Original raw transcript of every chat was unavailable, as disclosed in the context file. |
+| #10 | Open, draft | FreeLLMAPI and Arena gateway presets | Two provider source/test files; based directly on main. No tests, typecheck, CI, or live API requests verified yet. |
 
 Feature branches observed:
 - `diwata/financial-domain-contracts` — PR #5
-- `diwata/freellmapi-provider-refresh` — PR #6
+- `diwata/freellmapi-provider-refresh` — closed/superseded PR #6
+- `diwata/ai-provider-gateways` — PR #10
 - `diwata/adaptive-runtime-planner` — PR #8
 - `diwata/financial-agent-architecture` — merged PR #4
 - `diwata/diwata-hologram-identity` — merged PR #3
@@ -137,7 +140,7 @@ Feature branches observed:
 - `diwata/roadmap-mobile-os-cloud-gaming` — merged PR #1
 - `diwata/freellmapi-provider` — superseded/closed PR #2
 
-This continuation branch is `diwata/lmarena-primary-brain`. Its purpose is to update the authoritative roadmap and compact context and to submit those changes for review. It is not main.
+This continuation branch is `diwata/lmarena-primary-brain` (PR #9). Its purpose is to update the authoritative roadmap and compact context and to submit those changes for review. It is not main. An earlier compact-context copy was created on `diwata/roadmap-mobile-os-cloud-gaming`; this newer PR #9 copy supersedes it.
 
 ## 9. Prototype history — not current release evidence
 
