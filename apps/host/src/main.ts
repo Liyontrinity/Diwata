@@ -15,6 +15,7 @@ import { runLegacyPluginMigrationPreflight } from './plugins/legacy-approvals.js
 import { createRightSidebarTabsService } from '../../desktop/src/main/localDb/ipc/rightSidebarTabs.js';
 import { createHostPlatformTools } from './platform/tools.js';
 import { readHostDeviceName, readHostMachineStatus } from './platform/machine-status.js';
+import { HostRuntimeAdaptationService } from './platform/diwata-runtime-adaptation-service.js';
 import { createHostCodexRuntime, createHostSubscriptionFastPolicies } from './agent/codex-runtime.js';
 import type { EngineKind } from '@cindy/maker-core';
 import { resolveMemoryScopeKey } from '@cindy/maker-core';
@@ -2245,6 +2246,9 @@ async function ensureRuntime(ownerId: string): Promise<void> {
               hostLog.warn('scheduled task cancellation settlement failed', { sessionId: id, error }));
           },
         });
+        if (getCurrentDbClientSnapshot()?.client === schedulerOwner && agentGraph) {
+          hostRuntimeAdaptationService.start();
+        }
       } catch (error) {
         hostLog.warn('scheduler startup failed; Host remains available', {
           error: error instanceof Error ? error.message : String(error),
@@ -2951,6 +2955,32 @@ function readPluginSkillProjection(check?: () => void): SharedWiringServices['pl
     return undefined;
   }
 }
+let lastRuntimeAdaptationSignature: string | null = null;
+const hostRuntimeAdaptationService = new HostRuntimeAdaptationService({
+  readMachineStatus: () => readHostMachineStatus(() =>
+    agentGraph?.maker.listActiveSessions().filter(session => session.isTurnRunning()).length ?? 0),
+}, {
+  intervalMs: 60_000,
+  onCycle(result) {
+    const actions = [...new Set(result.plan?.recommendations.map(item => item.action) ?? [])].sort();
+    const signature = `${result.telemetry.status}:${result.plan?.status ?? 'none'}:${actions.join(',')}`;
+    if (signature === lastRuntimeAdaptationSignature) return;
+    lastRuntimeAdaptationSignature = signature;
+    hostLog.info('adaptive runtime recommendations updated', {
+      telemetryStatus: result.telemetry.status,
+      planStatus: result.plan?.status ?? 'none',
+      acceptedMetrics: result.telemetry.acceptedMetrics,
+      unavailableMetrics: result.telemetry.unavailableMetrics,
+      recommendations: actions,
+    });
+  },
+  onError(error) {
+    hostLog.warn('adaptive runtime observer failed', {
+      errorType: error instanceof Error ? error.name : typeof error,
+    });
+  },
+});
+
 const hostScheduler = createHostScheduler({
   maintenance,
   agentLocation: scheduleAgentLocation,
@@ -4851,6 +4881,8 @@ async function disposeOwnerRuntime(): Promise<void> {
     startupQueuedResumeRunner = null;
     startupResume.cancel();
     receiverPorts = null;
+    hostRuntimeAdaptationService.stop();
+    lastRuntimeAdaptationSignature = null;
     await attempt(wiredMaintenance.retire);
     await attempt(() => hostScheduler.stop());
     await attempt(() => hostLearn.retire());
@@ -6417,6 +6449,7 @@ const stop = () => {
   const upgradeBridge = upgradeRequested && !authClosed && account.authenticated && remoteIdentityReady &&
     !isAppSessionBoundaryPending() ? remoteDaemonBridge : null;
   shuttingDown = true;
+  hostRuntimeAdaptationService.stop();
   stopMemoryLog();
   authClosed = true;
   loginFlow.dispose();

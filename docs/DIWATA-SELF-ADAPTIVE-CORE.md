@@ -233,3 +233,15 @@ This is an additional shared core capability, not a replacement or reprioritizat
 ## 12. Research maintenance
 
 Research is a design input, not an implementation guarantee. Before each major implementation stage, recheck primary literature, official platform/API documentation, security advisories, and the actual repository contracts. Record which claims are supported by experiments in this repository and which remain hypotheses.
+
+## 13. Intrinsic host benefit
+
+The host-benefit objective is a hard condition for adaptation, not an optional optimization metric. DIWATA must not improve her own performance by transferring disproportionate cost, risk, privacy loss, resource consumption, or loss of control to the user.
+
+See [DIWATA-HOST-BENEFIT-ADAPTATION.md](./DIWATA-HOST-BENEFIT-ADAPTATION.md) for the formal net-benefit rule, canary eligibility, protected boundaries, and the deterministic evaluator introduced alongside the runtime planner.
+
+## 14. Runtime implementation modules
+
+The shared `maker-core` implementation now contains the deterministic runtime planner, confidence-gated forecasts, allowlisted telemetry collector, telemetry-to-planner orchestration, host-benefit evaluator, independent outcome verifier with host-clock freshness checks, bounded heuristic experiment controller, and bounded adaptation journal contract. `apps/host` now has an adapter that reuses the canonical machine-status contract for whole-device CPU and memory readings. These modules provide policy and orchestration seams only; Android/iOS sensor readers, process-tree RSS accounting, retaining and scheduling the trend estimator through a host lifecycle, durable journal storage, Android/iOS lifecycle integration, process-tree RSS accounting, durable journal storage, runtime actuators, and release automation remain integration work. The trend estimator's R-squared fit score is not a calibrated probability and its output remains advisory.
+
+See [DIWATA-HOST-BENEFIT-ADAPTATION.md](./DIWATA-HOST-BENEFIT-ADAPTATION.md) for implementation boundaries, privacy constraints, and the staged delivery plan.

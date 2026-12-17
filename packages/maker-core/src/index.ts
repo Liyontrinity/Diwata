@@ -185,3 +185,11 @@ export {
 } from './voice-call.js';
 
 export { ASYNC_QUESTION_ANSWER, SUPERSEDE_ASYNC_QUESTIONS, isolatedBotProfile } from './agents/base-agent.js';
+export { planRuntimeAdaptation, DEFAULT_RUNTIME_ADAPTATION_POLICY, type RuntimeAdaptationSnapshot, type RuntimeAdaptationAction, type RuntimeAdaptationPlan, type RuntimeAdaptationPolicy, type RuntimeThermalState, type RuntimeNetworkState, type RuntimeAdaptationForecast, type RuntimeAdaptationRecommendation } from './runtime-adaptation.js';
+export { evaluateHostBenefit, DEFAULT_HOST_BENEFIT_POLICY, type AdaptationRisk, type AdaptationScope, type HostBenefitCandidate, type HostBenefitDecision, type HostBenefitPolicy } from './host-benefit-policy.js';
+
+export { evaluateHeuristicExperiment, type HeuristicExperimentPhase, type HeuristicExperimentAction, type HeuristicExperimentBudget, type HeuristicExperimentUsage, type HeuristicExperimentObservation, type HeuristicExperimentInput, type HeuristicExperimentPlan } from './heuristic-experiment.js';
+export { verifyAdaptationOutcome, DEFAULT_ADAPTATION_VERIFICATION_POLICY, type AdaptationVerifier, type AdaptationMetricDirection, type AdaptationVerificationEvidence, type AdaptationVerificationPolicy, type AdaptationVerificationResult } from './adaptation-verification.js';
+export { collectRuntimeTelemetry, collectAndPlanRuntimeAdaptation, type RuntimeTelemetryMetric, type RuntimeTelemetryStatus, type RuntimeMemoryReading, type RuntimeSchedulerReading, type RuntimeTelemetryReaders, type RuntimeTelemetryCollection, type RuntimeAdaptationCycleResult } from './runtime-telemetry.js';
+export { AdaptationJournal, AdaptationJournalError, type AdaptationJournalPhase, type AdaptationJournalAction, type AdaptationJournalVerification, type AdaptationJournalRecord, type AdaptationJournalStorage } from './adaptation-journal.js';
+export { ResourceTrendEstimator, DEFAULT_RESOURCE_TREND_POLICY, type ResourceTrendSample, type ResourceTrendPolicy, type ResourceTrendForecast } from './resource-trend-forecast.js';
