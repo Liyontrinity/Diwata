@@ -175,7 +175,7 @@ These are historical claims from previous work. They are not independently re-ru
 ## 12. Next implementation order
 
 1. Complete review of PR #5, #6 and #8 against current main; run CI/package checks or keep them draft if unavailable.
-2. Finish Arena provider preset integration and tests in PR #6; validate endpoint protocol routes and model discovery. Do not activate or bill without eligibility, credentials and spend approval.
+2. Finish Arena and FreeLLMAPI provider preset integration and tests in PR #10; validate endpoint protocol routes and model discovery. Do not activate or bill without eligibility, credentials and spend approval.
 3. Implement one provider-selection policy for Arena + FreeLLMAPI with task capabilities, privacy classification, cost/quota checks, explicit fallback, and auditable provider status.
 4. Integrate bounded self-adaptation with trusted telemetry, canonical persistence, scheduler and rollback; do not use Arena output for AI improvement/evaluation.
 5. Continue finance read-only and paper-trading capability foundations before any live trading.
