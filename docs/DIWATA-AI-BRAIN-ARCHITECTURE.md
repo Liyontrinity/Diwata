@@ -131,14 +131,17 @@ For Arena, content-quality learning and output-based model evaluation are disabl
 ## 7. Implementation stages and acceptance criteria
 
 ### Stage A — provider preset and configuration
-- Add Arena API as a provider preset in the existing provider registry for supported client protocols.
+- Add Arena API and FreeLLMAPI presets to the existing provider catalog for the supported Claude Code, Codex, and Pi protocols.
 - Add `/v1/models` discovery and the documented protocol-specific endpoints.
 - Keep `arena-auto` and direct models disabled until the user explicitly enables the provider/model.
-- Keep the API key in secure storage; never commit it.
+- Keep API keys in the existing platform-backed credential store; never commit them.
 - Add tests for preset identity, base URLs, wire protocols, model discovery, disabled-by-default state, URL classification, and credential redaction.
+- Current implementation candidate: PR #10 (`diwata/ai-provider-gateways`), specifically `packages/model-providers/src/piProviderPresets.ts` and `packages/model-providers/src/__tests__/providerDetection.test.ts`. The preset helper is consumed by `packages/model-providers/src/builtin.ts` to populate the existing `BUNDLED_CATALOG`; it does not create a second provider registry.
 
 ### Stage B — DIWATA routing policy
-- Add Arena and FreeLLMAPI to one provider-selection policy; do not add a second agent runtime.
+- Extend the existing `packages/model-providers` registry and invocation/provider-routing path; do not add a second provider registry, model router, or agent runtime.
+- Keep `packages/maker-core` as the single canonical agent runtime. Its Claude Code, Codex, and Pi harnesses are execution adapters available to DIWATA, not separate DIWATA identities or separate memories.
+- Keep Desktop and Node Host behavior aligned through the existing shared core and host assembly contracts.
 - Add task capability matching, privacy classification, provider eligibility checks, cost/quota gates, and explicit fallback.
 - Add tests for no-credit, rate-limit, invalid-key, unsupported-model, provider outage, no fallback, and user-disabled-provider cases.
 
@@ -155,10 +158,18 @@ For Arena, content-quality learning and output-based model evaluation are disabl
 - Document actual account eligibility, pricing, rate limits, model capabilities, and measured behavior.
 - Keep the PR draft until all required checks pass.
 
-## 8. Current implementation status (as of 2026-12-17)
+## 8. Repository integration map and current implementation status (as of 2026-12-17)
 
-- **FreeLLMAPI:** A first-class local preset has been added on draft PR #6, using the editable Termux loopback endpoint `http://127.0.0.1:3001/v1` and `/v1/models`. It is not yet confirmed merged or fully runtime-tested.
-- **Arena API:** A provider preset and focused tests have been added to the same draft provider PR branch. The preset supports Claude Code, Codex, and Pi protocol routes; `arena-auto` is present but disabled by default. This is not a live connection and no API key has been configured or tested.
-- **Routing:** No completed DIWATA-wide Arena/FreeLLMAPI selection and fallback orchestrator is claimed yet.
-- **Eligibility:** The Arena API's current business/professional-use terms must be reviewed against the user's intended use before live activation.
-- **Validation:** Repository test suites and CI have not yet been run for the new Arena preset in this environment. Keep the provider PR draft pending CI and review.
+The singular product is implemented by extending the repository's existing shared systems, not by creating a parallel DIWATA engine:
+- **Canonical agent runtime:** `packages/maker-core/src/agents/` (shared runtime and existing Claude Code, Codex, and Pi harnesses). DIWATA's identity, task policy, and memory must remain above these harness adapters.
+- **Canonical model/provider layer:** `packages/model-providers/src/` (`builtin.ts`, `registry.ts`, `invocation.ts`, `providerUse.ts`, and the preset/catalog pipeline). This remains the only provider registry and route-selection foundation.
+- **Desktop/Node Host provider assembly:** `apps/desktop/src/main/maker-host/createDesktopProviderService.ts`, `provider-service.ts`, and `provider-route.ts`. Changes to shared runtime ports must follow the repository's Desktop/Host parity rules.
+- **Existing memory, MCP/plugin, scheduler, and cross-device layers:** reuse `packages/maker-core`, `packages/maker-shared`, `packages/maker-scheduler`, `packages/lizi-mcps`, `packages/plugin-protocol`, and `packages/device-link*` rather than adding duplicates.
+
+Current status:
+- **FreeLLMAPI:** A first-class editable local preset is staged in draft PR #10, using `http://127.0.0.1:3001/v1` and `/v1/models`. Loopback only works when the gateway runs on the same host as the requesting runtime. If Termux runs on the phone while DIWATA's inference runtime runs on a PC, the user must deliberately configure a reachable, secured endpoint or an approved device-link route; localhost is not cross-device transport.
+- **Arena API:** A provider preset and focused tests are staged in PR #10 for Claude Code, Codex, and Pi protocol routes. `arena-auto` is disabled by default. No live connection, key configuration, eligibility confirmation, or API call has occurred.
+- **Routing:** The existing provider registry and routing infrastructure are present, but the DIWATA-specific Arena/FreeLLMAPI policy—eligibility, privacy, task capability, quota/credit, cost ceiling, explicit fallback, and route disclosure—is not yet implemented or verified end-to-end.
+- **Agent unity:** The design uses one `maker-core` runtime and existing harness adapters. No new standalone agent engine, memory store, provider registry, or tool executor is authorized.
+- **Eligibility:** Arena's current business/professional-use terms must be reviewed against the user's intended use before live activation.
+- **Validation:** PR #10's package tests/build/typecheck, repository lint, engineering guards, DCO checker, and CI have not been run in this environment. Keep it draft until the required checks pass.
