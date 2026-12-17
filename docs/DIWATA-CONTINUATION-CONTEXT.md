@@ -122,10 +122,10 @@ Engineering interpretation:
 | #2 | Closed, not merged | Earlier FreeLLMAPI preset attempt | Superseded by #6. |
 | #3 | Closed, merged | Holographic diwata visual identity | Documentation merged; avatar not implemented by this PR. |
 | #4 | Closed, merged | Financial agent architecture | Documentation merged; no financial connector or execution implemented. |
-| #5 | Open, draft | Shared financial domain contracts | Source/tests on branch; package test/typecheck still required. |
+| #5 | Open, draft | Shared financial domain contracts | Five commits ahead and two behind main; rebase/update before merge. Package test/typecheck still required. |
 | #6 | Closed, not merged | Earlier FreeLLMAPI/Arena provider attempt | Superseded by PR #10 because its branch had diverged from main; no changes merged from #6. |
 | #7 | Closed, merged | Guarded self-adaptive core architecture | Documentation merged. |
-| #8 | Open, draft | Guarded runtime adaptation planner | Planner and host telemetry bridge are declarative/planning-only; no live actuators, durable journal adapter, Android/iOS sensors, process RSS measurement, or automatic rollback execution. Full workspace validation remains outstanding. |
+| #8 | Open, draft | Guarded runtime adaptation planner | 23 commits ahead of main, none behind at latest comparison. Planner/host bridge remain declarative; no live actuators, durable journal adapter, Android/iOS sensors, process RSS measurement, or automatic rollback execution. Full workspace validation remains outstanding. |
 | #9 | Open, draft | Compact project context and Arena brain architecture | Documentation-only; based directly on main. Original raw transcript of every chat was unavailable, as disclosed in the context file. |
 | #10 | Open, draft | FreeLLMAPI and Arena gateway presets | Two provider source/test files; based directly on main. No tests, typecheck, CI, or live API requests verified yet. |
 
