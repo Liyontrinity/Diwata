@@ -53,6 +53,56 @@ describe('deployment evidence', () => {
   });
 });
 
+describe('FreeLLMAPI local preset', () => {
+  it('provides an editable OpenAI-compatible loopback endpoint for all supported agents', () => {
+    const preset = presets.find(candidate => candidate.id === 'freellmapi');
+    expect(preset).toBeDefined();
+    expect(preset).toMatchObject({ name: 'FreeLLMAPI (Local)', regionHint: 'global', authMethod: 'apiKey' });
+    for (const agent of ['claude-code', 'codex', 'pi'] as const) {
+      expect(preset!.runtimes[agent]).toMatchObject({
+        baseUrl: 'http://127.0.0.1:3001/v1',
+        baseUrlEditable: true,
+        wireProtocol: 'openai-chat',
+        modelsUrl: 'http://127.0.0.1:3001/v1/models',
+        models: [],
+      });
+    }
+    expect(classifyProviderAddress(preset!)).toBe('manual');
+    expect(matchOfficialProviders('http://127.0.0.1:3001/v1', presets)).toEqual([]);
+  });
+});
+
+describe('Arena API preset', () => {
+  it('exposes the official Arena gateway through each supported agent protocol without enabling paid routing by default', () => {
+    const preset = presets.find(candidate => candidate.id === 'arena');
+    expect(preset).toBeDefined();
+    expect(preset).toMatchObject({
+      name: 'Arena API (formerly LMArena)',
+      regionHint: 'global',
+      authMethod: 'apiKey',
+      docsUrl: 'https://platform.arena.ai/docs/api',
+    });
+    expect(preset!.runtimes['claude-code']).toMatchObject({
+      baseUrl: 'https://api.arena.ai',
+      wireProtocol: 'anthropic-messages',
+      modelsUrl: 'https://api.arena.ai/v1/models',
+      models: [{ id: 'arena-auto', name: 'Arena Auto', defaultEnabled: false, api: 'anthropic-messages' }],
+    });
+    expect(preset!.runtimes.codex).toMatchObject({
+      baseUrl: 'https://api.arena.ai/v1',
+      wireProtocol: 'openai-responses',
+      modelsUrl: 'https://api.arena.ai/v1/models',
+      models: [{ id: 'arena-auto', name: 'Arena Auto', defaultEnabled: false, api: 'openai-responses' }],
+    });
+    expect(preset!.runtimes.pi).toMatchObject({
+      baseUrl: 'https://api.arena.ai/v1',
+      wireProtocol: 'openai-chat',
+      modelsUrl: 'https://api.arena.ai/v1/models',
+      models: [{ id: 'arena-auto', name: 'Arena Auto', defaultEnabled: false, api: 'openai-completions' }],
+    });
+  });
+});
+
 describe('catalog mapping independent of desktop platform', () => {
   it.each([
     ['https://ark.cn-beijing.volces.com/api/v3', 'volcengine-api'],
