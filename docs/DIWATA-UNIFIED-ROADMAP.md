@@ -321,3 +321,27 @@ DIWATA's existing provider orchestrator selects a provider/model per task using 
 - No billable Arena endpoint tests occur without explicit per-test spend consent and a hard cap.
 - No provider response is reported as success until its response is validated; no external financial action is considered complete until the authoritative institution confirms it.
 - Current API terms, model restrictions, price/credit rules, rate limits, and data handling are verified before release.
+
+## Workstream I — Unified model intelligence and Arena website handoff
+
+DIWATA remains one agent and one canonical runtime. FreeLLMAPI is the preferred free-first inference gateway; it supplies the configured token/provider pool and model catalog. DIWATA automatically selects among models that are actually exposed and authorized through that gateway, using task capability, privacy, quota, availability, latency and user policy. It must not claim that a model is available or unlimited unless the provider confirms it.
+
+Arena's consumer website at https://arena.ai/ is a separate manual research/model-comparison destination, not an inference API. Its published website Terms prohibit automated/programmatic access, automatic querying, scraping model listings and reverse engineering. Free access has daily usage limits; unlimited use is not offered, and some model-selection/frontier-model features are paid. Therefore:
+- DIWATA may provide an explicit action to open Arena in the user's normal browser.
+- DIWATA may prepare a prompt for the user to copy, but the user must manually choose a mode/model, submit the prompt and return any result.
+- No automated browser interaction, DOM scripting, hidden endpoint, session-cookie reuse, scraping, account sharing, or limit circumvention.
+- Warn that prompts may be disclosed to Arena and third-party AI providers. Do not send secrets, credentials, raw financial data or unnecessary sensitive information.
+- Do not represent this manual handoff as automatic model selection or background agent execution.
+
+Arena API is a distinct, optional service with separate organization/business eligibility, credentials, model terms, credits and cost controls. It is not the free consumer website. It may only be enabled after eligibility, privacy, spend and user-authorization gates pass.
+
+Official references:
+- Arena website Terms: https://help.arena.ai/articles/5629909088-terms-of-use
+- Arena free usage and Pro plan: https://help.arena.ai/articles/1761803627-arena-experiments-the-pro-plan
+- Arena API Terms: https://platform.arena.ai/terms
+
+Acceptance criteria:
+- FreeLLMAPI model discovery and DIWATA model selection work through the existing single provider registry and are tested.
+- Provider selection and fallback disclose the actual provider/model and never silently incur paid usage.
+- Arena website handoff is user-operated only and has no automated submission or scraping path.
+- Arena API remains disabled until its separate eligibility and spending gates are satisfied.
