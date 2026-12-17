@@ -1,6 +1,6 @@
 # DIWATA AI Brain and Provider Architecture
 
-**Status:** Approved product direction; integration is staged behind provider eligibility, credentials, user policy, and tests.  
+**Status:** Approved single-agent product direction; Arena consumer-web access is a manual user handoff only. Automated Arena web access is prohibited by its published website terms. Official API use remains separately gated.  
 **Last checked:** 2026-12-17  
 **Scope:** One DIWATA agent runtime using multiple model gateways; this does not create multiple agent personalities or independent memory systems.
 
@@ -10,13 +10,36 @@ DIWATA remains the single agent, with one identity, policy layer, memory/session
 
 The user's requested primary AI infrastructure is:
 
-1. **Arena API (formerly LMArena):** preferred primary external inference gateway and model-access layer, subject to account eligibility, terms, workspace credits, model availability, and explicit enablement.
-2. **FreeLLMAPI:** free-first/local inference gateway and token/provider-pooling path, including the user's Termux deployment where available. It is the preferred cost-conscious alternative and an explicitly authorized fallback when configured.
-3. **Other user-authorized providers:** optional, capability-matched alternatives through the existing provider registry. No hidden paid-provider substitution.
+1. **FreeLLMAPI:** the preferred free-first inference/token-pooling gateway, including the user's Termux deployment where available. DIWATA automatically selects among models exposed by this gateway according to task capability, availability, privacy, quota and user policy.
+2. **Arena consumer website (`https://arena.ai/`):** an optional, manually operated external research/model-comparison destination. DIWATA may open the official site and prepare a user-visible handoff, but must not automate prompts, scrape model listings, control the site, reuse sessions, or bypass daily limits. The user manually submits and retrieves content.
+3. **Arena API:** a separate optional inference integration only if the user and account satisfy its current organization/business eligibility, terms, credentials, data, and spend requirements. API access is not the free website and is not assumed to be unlimited.
+4. **Other user-authorized providers:** optional capability-matched alternatives through the existing provider registry. No hidden paid-provider substitution.
 
 LMArena/Arena is not DIWATA's agent identity, memory, scheduler, permission system, or autonomous policy engine. It supplies model inference. DIWATA owns orchestration, context selection, memory, tools, safety, provider choice, and task completion.
 
-## 2. Arena API: verified interface and limits
+## 2. Arena consumer website: free access and automation boundary
+
+The user specifically requested the ordinary Arena website as a free model source, with DIWATA choosing models automatically. The published Arena website Terms do not permit that integration method:
+- The Terms prohibit programmatic or automated access, automatically querying the service, scraping/extracting model names or identifiers, and reverse engineering.
+- The Terms prohibit sharing an account/password and warn that inputs may be shared with third-party AI providers and may not remain confidential.
+- Arena's published Pro-plan FAQ says free access continues with daily usage, but free access has limits; unlimited use is not offered. Some frontier-model access and direct model selection in Agent Mode are paid features.
+
+Therefore DIWATA must not automate the consumer website through browser control, DOM scripting, hidden endpoints, scraping, session-cookie reuse, or simulated human interaction. It must not attempt to evade limits or use multiple accounts to multiply free usage.
+
+Permitted product treatment:
+- Provide an explicit **Open Arena** action that opens `https://arena.ai/` in the user's normal browser.
+- DIWATA may prepare a draft prompt locally for the user to copy, but must not submit it automatically.
+- The user manually chooses the Arena mode/model, submits the prompt, and brings any desired result back to DIWATA.
+- Mark this as a manual external handoff, not an integrated DIWATA inference call. No automatic model selection or background agent execution through the website.
+- Warn before handoff that inputs may be disclosed to Arena and third-party model providers. Never send secrets, raw financial records, credentials, OTPs, recovery codes, session cookies, or unnecessary sensitive personal information.
+- DIWATA's automatic model selection must instead operate over FreeLLMAPI's configured model pool and other officially supported, authorized provider APIs.
+
+Official consumer-site references:
+- Website: https://arena.ai/
+- Website Terms: https://help.arena.ai/articles/5629909088-terms-of-use
+- Free daily usage and Pro limits: https://help.arena.ai/articles/1761803627-arena-experiments-the-pro-plan
+
+## 3. Arena API: verified interface and limits
 
 The official Arena API documentation currently describes:
 - OpenAI-compatible base URL: `https://api.arena.ai/v1`.
@@ -56,7 +79,7 @@ Therefore:
 - For financial workflows, prefer deterministic local calculations and verified provider data. Send only the minimum non-sensitive abstraction needed for language assistance, and only when the user has authorized that provider/data flow.
 - Show the selected provider, model, expected/observed charge where available, and data-routing notice before enabling external inference. Provide a per-provider off switch.
 
-## 3. FreeLLMAPI role
+## 4. FreeLLMAPI role
 
 FreeLLMAPI remains a first-class provider in the existing provider architecture. Its current documentation describes an OpenAI-compatible gateway at `http://localhost:3001/v1`, with a unified key and support for model listing, streaming, tool calling, routing strategies, usage, and additional compatible API surfaces. Its separate MCP server is configurable and may be disabled.
 
@@ -73,7 +96,7 @@ Integration rules:
 - Treat "free" as a provider/account quota that can change, not as a guarantee of unlimited tokens or permanent availability.
 - FreeLLMAPI's own `auto` router and DIWATA's provider router must not create opaque nested failover. Preserve routed-via metadata and make fallback policy visible.
 
-## 4. DIWATA provider-selection and failover policy
+## 5. DIWATA provider-selection and failover policy
 
 DIWATA uses one provider orchestrator. It selects a provider/model for each task using explicit policy and current evidence:
 - Task capability: coding, general reasoning, research, vision, document, structured output, tool calls, or other supported modality.
@@ -84,9 +107,9 @@ DIWATA uses one provider orchestrator. It selects a provider/model for each task
 - User-defined cost ceiling and whether external inference is permitted.
 
 Default policy:
-1. Use Arena API as the preferred primary only when the user has enabled it, eligibility/terms are satisfied, a valid credential is configured, sufficient credits are confirmed, the task's data is allowed, and a compatible model is available.
-2. Use FreeLLMAPI as the free-first path or authorized fallback when Arena is unavailable or disallowed, provided FreeLLMAPI is configured and healthy.
-3. Use another provider only if the user has enabled it and the same policy checks pass.
+1. Use FreeLLMAPI's configured model pool as the default free-first inference path, selecting models automatically only from its live model catalog and verified capability metadata.
+2. Use other official provider APIs only when the user has enabled them and eligibility, privacy, quota/credit, and spend checks pass. Arena API remains optional and separate from the free website.
+3. Offer the Arena website only as a manual external handoff; never route a DIWATA task to it automatically.
 4. Never silently route a request to a paid provider. If provider choice changes, disclose it in the session or provider status.
 5. If no eligible provider is available, pause safely and explain the specific reason. Do not pretend a request succeeded.
 
@@ -99,7 +122,7 @@ Arena error handling:
 
 FreeLLMAPI errors follow its returned provider/error metadata. The DIWATA layer may fail over only through an explicitly configured policy and must retain the upstream route and usage details.
 
-## 5. Token and context efficiency
+## 6. Token and context efficiency
 
 - Keep one canonical conversation/session history and one canonical memory architecture.
 - Build a compact, task-specific context packet rather than forwarding all project or personal history to every model.
@@ -110,7 +133,7 @@ FreeLLMAPI errors follow its returned provider/error metadata. The DIWATA layer 
 - Keep user-authored requirements separate from model-generated summaries and hypotheses.
 - Never drop safety, permission, financial, or user-intent constraints during compression. If a key requirement is uncertain, retrieve the source or ask rather than invent.
 
-## 6. Self-adaptive core interaction
+## 7. Self-adaptive core interaction
 
 The self-adaptive core remains provider-neutral and governed by the existing `DIWATA-SELF-ADAPTIVE-CORE.md` and the merged guarded runtime-planner work.
 
@@ -128,7 +151,7 @@ It must not:
 
 For Arena, content-quality learning and output-based model evaluation are disabled unless the applicable written terms are later confirmed to permit a specific use. Operational metrics that do not contain prompt/output content may be used for provider reliability and resource scheduling.
 
-## 7. Implementation stages and acceptance criteria
+## 8. Implementation stages and acceptance criteria
 
 ### Stage A — provider preset and configuration
 - Add Arena API and FreeLLMAPI presets to the existing provider catalog for the supported Claude Code, Codex, and Pi protocols.
@@ -158,7 +181,7 @@ For Arena, content-quality learning and output-based model evaluation are disabl
 - Document actual account eligibility, pricing, rate limits, model capabilities, and measured behavior.
 - Keep the PR draft until all required checks pass.
 
-## 8. Repository integration map and current implementation status (as of 2026-12-17)
+## 9. Repository integration map and current implementation status (as of 2026-12-17)
 
 The singular product is implemented by extending the repository's existing shared systems, not by creating a parallel DIWATA engine:
 - **Canonical agent runtime:** `packages/maker-core/src/agents/` (shared runtime and existing Claude Code, Codex, and Pi harnesses). DIWATA's identity, task policy, and memory must remain above these harness adapters.
@@ -168,6 +191,7 @@ The singular product is implemented by extending the repository's existing share
 
 Current status:
 - **FreeLLMAPI:** A first-class editable local preset is staged in draft PR #10, using `http://127.0.0.1:3001/v1` and `/v1/models`. Loopback only works when the gateway runs on the same host as the requesting runtime. If Termux runs on the phone while DIWATA's inference runtime runs on a PC, the user must deliberately configure a reachable, secured endpoint or an approved device-link route; localhost is not cross-device transport.
+- **Arena consumer website:** Manual handoff only. Published website Terms prohibit automated/programmatic access, auto-querying, scraping, and reverse engineering. Free daily usage is not unlimited; direct model selection for Agent Mode and frontier-model access have paid limitations. No web automation will be implemented.
 - **Arena API:** A provider preset and focused tests are staged in PR #10 for Claude Code, Codex, and Pi protocol routes. `arena-auto` is disabled by default. No live connection, key configuration, eligibility confirmation, or API call has occurred.
 - **Routing:** The existing provider registry and routing infrastructure are present, but the DIWATA-specific Arena/FreeLLMAPI policy—eligibility, privacy, task capability, quota/credit, cost ceiling, explicit fallback, and route disclosure—is not yet implemented or verified end-to-end.
 - **Agent unity:** The design uses one `maker-core` runtime and existing harness adapters. No new standalone agent engine, memory store, provider registry, or tool executor is authorized.
