@@ -875,6 +875,16 @@ async function connectedDefaultProviderForModel(
   const eligible = chatEligibleSourcesForModel(providers, modelId, agent, {
     includeDisabled: true,
   });
+  // FreeLLMAPI is DIWATA's free-first default when the user has connected it
+  // and it actually serves this model. Keep every other provider as an
+  // explicit fallback; never silently jump to a paid provider after a failure.
+  const freeFirst = eligible.find((candidate) =>
+    candidate.id === 'freellmapi' &&
+    candidate.connected &&
+    candidate.suspended !== true &&
+    candidate.models[agent]?.some((model) => model.id === modelId && model.disabled !== true),
+  );
+  if (freeFirst) return { kind: 'provider', provider: freeFirst };
   if (agent === 'claude-code' && eligible.length > 1) return { kind: 'ambiguous' };
   const defaultId = actualSourceIdForModel(providers, null, modelId, agent);
   const provider = eligible.find((candidate) => candidate.id === defaultId);
