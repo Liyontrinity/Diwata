@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { collectRuntimeTelemetry } from './runtime-telemetry.js';
+import { describe, expect, it } from 'vitest';
+import { collectAndPlanRuntimeAdaptation, collectRuntimeTelemetry } from './runtime-telemetry.js';
 
 describe('collectRuntimeTelemetry', () => {
   it('collects valid host metrics into the runtime planner snapshot', async () => {
@@ -99,6 +99,27 @@ describe('collectRuntimeTelemetry', () => {
     expect(JSON.stringify(result)).not.toContain('device-id');
   });
 
+  it('whitelists forecast fields and strips arbitrary attached metadata', async () => {
+    const result = await collectRuntimeTelemetry({
+      forecast: () => ({
+        generatedAtMs: 45_000,
+        horizonMs: 30_000,
+        confidencePct: 90,
+        memoryUsedMb: 300,
+        prompt: 'private forecast context',
+        accountId: 'account-secret',
+      }),
+    }, 45_000);
+    expect(result.snapshot?.forecast).toEqual({
+      generatedAtMs: 45_000,
+      horizonMs: 30_000,
+      confidencePct: 90,
+      memoryUsedMb: 300,
+    });
+    expect(JSON.stringify(result)).not.toContain('private forecast context');
+    expect(JSON.stringify(result)).not.toContain('account-secret');
+  });
+
   it('does not expose exceptions thrown by native readers', async () => {
     const result = await collectRuntimeTelemetry({
       cpuLoadPct: () => { throw new Error('sensitive native exception detail'); },
@@ -121,6 +142,60 @@ describe('collectRuntimeTelemetry', () => {
     });
   });
 
+  it('bounds slow native readers and marks timed-out metrics unavailable', async () => {
+    const result = await collectRuntimeTelemetry({
+      cpuLoadPct: () => new Promise(() => {}),
+      batteryPct: () => 60,
+    }, 70_000, 5);
+    expect(result.status).toBe('partial');
+    expect(result.snapshot).toEqual({ observedAtMs: 70_000, batteryPct: 60 });
+    expect(result.unavailableMetrics).toEqual(['cpu']);
+  });
+
+
+  it('aborts cooperative readers when their collection deadline expires', async () => {
+    let aborted = false;
+    const result = await collectRuntimeTelemetry({
+      cpuLoadPct: signal => new Promise(resolve => {
+        signal.addEventListener('abort', () => {
+          aborted = true;
+          resolve(0);
+        }, { once: true });
+      }),
+      batteryPct: () => 55,
+    }, 90_000, 5);
+
+    expect(aborted).toBe(true);
+    expect(result.status).toBe('partial');
+    expect(result.acceptedMetrics).toEqual(['battery']);
+    expect(result.unavailableMetrics).toEqual(['cpu']);
+  });
+
+  it('connects collected telemetry to the adaptation planner without executing recommendations', async () => {
+    const result = await collectAndPlanRuntimeAdaptation({
+      memory: () => ({ usedMb: 460, budgetMb: 512 }),
+      cpuLoadPct: () => 35,
+    }, 90_000);
+    expect(result.telemetry.status).toBe('complete');
+    expect(result.plan?.status).toBe('adapt');
+    expect(result.plan?.recommendations.map((item) => item.action)).toContain('reduce-concurrency');
+  });
+
+  it('keeps partial telemetry usable while returning no plan when every reader is unavailable', async () => {
+    const partial = await collectAndPlanRuntimeAdaptation({
+      memory: () => ({ usedMb: 460, budgetMb: 512 }),
+      cpuLoadPct: () => Promise.reject(new Error('probe unavailable')),
+    }, 91_000);
+    expect(partial.telemetry.status).toBe('partial');
+    expect(partial.plan?.status).toBe('adapt');
+
+    const unavailable = await collectAndPlanRuntimeAdaptation({
+      cpuLoadPct: () => Number.NaN,
+    }, 92_000);
+    expect(unavailable.telemetry.status).toBe('unavailable');
+    expect(unavailable.plan).toBeNull();
+  });
+
   it('reads configured metrics concurrently', async () => {
     let active = 0;
     let maximumActive = 0;
@@ -134,7 +209,7 @@ describe('collectRuntimeTelemetry', () => {
     const result = await collectRuntimeTelemetry({
       cpuLoadPct: () => reader(10),
       batteryPct: () => reader(80),
-    }, 70_000);
+    }, 80_000);
     expect(result.status).toBe('complete');
     expect(maximumActive).toBe(2);
   });
