@@ -260,3 +260,88 @@ DIWATA's primary on-screen identity is a holographic interpretation of a pre-col
 ## Workstream H — DIWATA Self-Adaptive Core
 
 DIWATA's self-monitoring, self-correcting, self-optimizing, self-adaptive, resource-aware, predictive, proactive, preemptive, and carefully self-evolving behavior is a shared core capability across all workstreams. Implement a guarded MAPE-K feedback loop with independent verification, bounded reversible heuristic experiments, runtime resource awareness, verified self-healing, and a meta-adaptation layer. Self-modification may evolve heuristics and isolated code proposals, but cannot alter permissions, security controls, user instructions, financial limits, or protected release mechanisms. See [DIWATA Self-Adaptive Core — Architecture and Research Notes](DIWATA-SELF-ADAPTIVE-CORE.md) for research, architecture, safety invariants, interfaces, evaluation, and phased delivery. This workstream is additive and does not replace or demote any existing product direction.
+
+
+## Workstream I — Dual-Gateway Intelligence Architecture (Arena + FreeLLMAPI)
+
+DIWATA remains one agent and one canonical runtime. Arena API (formerly LMArena) is the preferred primary external inference gateway when the user's account is eligible, the applicable business/professional-use terms are satisfied, credits are available, the provider is explicitly enabled, and the task's data is permitted. FreeLLMAPI remains the free-first/local inference and token/provider-pooling gateway, including the user's Termux deployment, and may serve as an explicitly authorized fallback. Other providers remain optional and user-authorized.
+
+The model gateway is not DIWATA's identity or autonomous policy layer. DIWATA retains its own single memory/session model, permissions, task planning, tool execution, scheduler, security policy, and audit trail. Do not create a second agent, memory store, provider registry, router, or tool-execution engine.
+
+### Arena API integration
+
+Use only the documented official API:
+- OpenAI-compatible base URL: `https://api.arena.ai/v1`.
+- Anthropic-compatible base URL: `https://api.arena.ai`.
+- Model discovery: `GET /v1/models`.
+- Chat, Responses, and Anthropic Messages endpoints as documented by Arena.
+- Streaming and Bearer-key authentication.
+
+The `arena-auto` route is documented as coding-task oriented; it must not be treated as the universal best model for every DIWATA task. Discover direct model IDs and match model capabilities to task requirements. Arena does not automatically fall back to another model, and API requests consume workspace credits. All keys in a workspace share rate limits. Arena API is not assumed to be free merely because the consumer Arena website offers free access.
+
+**Eligibility and terms gate:** The current Arena API Terms describe business/professional use and an organization account, not consumer use. Confirm account eligibility and user acceptance of current Terms and Acceptable Use Policy before enabling live inference. No account creation, paid credits, or billable test calls are authorized merely by adding a provider preset.
+
+**Data gate:** Prompts are routed to third-party model providers, which have their own data practices. Never send credentials, API keys, OTPs, recovery codes, session cookies, raw bank/broker data, or unnecessary personal/medical information. Financial workflows should use deterministic local calculations and verified account data; external model requests must use only the minimum permitted, non-sensitive abstraction and an enabled provider.
+
+Arena's current Acceptable Use Policy restricts using its Outputs to train, fine-tune, calibrate, validate, test, distill, or otherwise develop/improve AI/ML models or technology, and contains restrictions relating to competing products/services. Therefore Arena outputs must not be used as DIWATA training data, evaluation/benchmark datasets, model-calibration material, or self-improvement evidence. Keep provider reliability metrics (latency, availability, errors, quota and cost) separate from prompt/output content. Recheck current terms before changing this boundary.
+
+Official references:
+- API: https://platform.arena.ai/docs/api
+- Quickstart: https://platform.arena.ai/docs/quickstart
+- Errors and rate limits: https://platform.arena.ai/docs/errors
+- Privacy: https://platform.arena.ai/privacy
+- Terms: https://platform.arena.ai/terms
+- Acceptable Use Policy: https://platform.arena.ai/acceptable-use-policy
+
+### FreeLLMAPI integration
+
+Use the existing provider abstraction and secure credential flow. The current documented local base URL is `http://localhost:3001/v1`, with model discovery, streaming, tool calling, usage, routing strategies, and a separately configurable MCP endpoint. The user's Termux default `http://127.0.0.1:3001/v1` applies only when FreeLLMAPI is running on the same device/host; remote execution requires an explicitly configured reachable endpoint. Never commit the unified key or expose it in logs, renderer state, analytics, or diagnostics.
+
+Official references:
+- API: https://github.com/emmgmm/FreeLLMAPI/blob/main/docs/en/api/01-rest-api.md
+- Clients and MCP: https://github.com/emmgmm/FreeLLMAPI/blob/main/docs/en/clients/01-agent-clients.md
+- Installation and Android/Termux: https://github.com/Pendia/FreeLLMAPI/blob/main/docs/en/install/01-install.md
+
+### Unified selection and fallback policy
+
+DIWATA's existing provider orchestrator selects a provider/model per task using capability, user priority, privacy classification, eligibility, quota/credits, latency, and cost ceiling. Arena is primary only when explicitly enabled and eligible. FreeLLMAPI is the preferred free-first path or an authorized fallback when configured. No silent paid-provider substitution is allowed. If no eligible provider remains, pause safely and report why.
+
+- Arena 429: respect `Retry-After` and rate-limit headers; bounded backoff.
+- Arena 402: stop; do not retry or silently substitute a paid service.
+- Arena 400/401/403/422: surface the configuration, eligibility, or model issue; do not retry unchanged.
+- Arena 5xx: bounded retry only when safe; reconcile before retrying ambiguous external writes.
+- Preserve trace IDs and provider routing metadata while redacting sensitive content.
+
+### Acceptance criteria
+
+- Arena and FreeLLMAPI use the existing provider registry, session, memory, and secure credential architecture.
+- Provider presets and model discovery are covered by tests; Arena Auto and paid/direct model access are disabled until explicit enablement.
+- The router enforces task capability, privacy, account eligibility, quota/credit, user budget, and fallback policies.
+- User can see and revoke each provider independently.
+- No billable Arena endpoint tests occur without explicit per-test spend consent and a hard cap.
+- No provider response is reported as success until its response is validated; no external financial action is considered complete until the authoritative institution confirms it.
+- Current API terms, model restrictions, price/credit rules, rate limits, and data handling are verified before release.
+
+## Workstream I — Unified model intelligence and Arena website handoff
+
+DIWATA remains one agent and one canonical runtime. FreeLLMAPI is the preferred free-first inference gateway; it supplies the configured token/provider pool and model catalog. DIWATA automatically selects among models that are actually exposed and authorized through that gateway, using task capability, privacy, quota, availability, latency and user policy. It must not claim that a model is available or unlimited unless the provider confirms it.
+
+Arena's consumer website at https://arena.ai/ is a separate manual research/model-comparison destination, not an inference API. Its published website Terms prohibit automated/programmatic access, automatic querying, scraping model listings and reverse engineering. Free access has daily usage limits; unlimited use is not offered, and some model-selection/frontier-model features are paid. Therefore:
+- DIWATA may provide an explicit action to open Arena in the user's normal browser.
+- DIWATA may prepare a prompt for the user to copy, but the user must manually choose a mode/model, submit the prompt and return any result.
+- No automated browser interaction, DOM scripting, hidden endpoint, session-cookie reuse, scraping, account sharing, or limit circumvention.
+- Warn that prompts may be disclosed to Arena and third-party AI providers. Do not send secrets, credentials, raw financial data or unnecessary sensitive information.
+- Do not represent this manual handoff as automatic model selection or background agent execution.
+
+Arena API is a distinct, optional service with separate organization/business eligibility, credentials, model terms, credits and cost controls. It is not the free consumer website. It may only be enabled after eligibility, privacy, spend and user-authorization gates pass.
+
+Official references:
+- Arena website Terms: https://help.arena.ai/articles/5629909088-terms-of-use
+- Arena free usage and Pro plan: https://help.arena.ai/articles/1761803627-arena-experiments-the-pro-plan
+- Arena API Terms: https://platform.arena.ai/terms
+
+Acceptance criteria:
+- FreeLLMAPI model discovery and DIWATA model selection work through the existing single provider registry and are tested.
+- Provider selection and fallback disclose the actual provider/model and never silently incur paid usage.
+- Arena website handoff is user-operated only and has no automated submission or scraping path.
+- Arena API remains disabled until its separate eligibility and spending gates are satisfied.
