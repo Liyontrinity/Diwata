@@ -324,6 +324,36 @@ describe('implicit local bridge resume routing', () => {
       expect((await resolveImplicitLocalBridgeRoute('shared-custom-model', 'codex'))?.providerId).toBe('account-a');
     } finally { setCustomProviders([]); }
   });
+  it.each(['claude-code', 'codex', 'pi'] as const)(
+    'prefers a connected FreeLLMAPI route for %s when it offers the selected model',
+    async agent => {
+      const wireProtocol = agent === 'claude-code'
+        ? 'anthropic-messages'
+        : agent === 'codex' ? 'openai-responses' : 'openai-chat';
+      const providers = ['freellmapi', 'other-fixture'].map(id => buildUserProvider({
+        id, name: id, auth: { method: 'apiKey' },
+        runtimes: { [agent]: {
+          baseUrl: id === 'freellmapi'
+            ? 'http://127.0.0.1:3001/v1'
+            : 'https://other.example.test/v1',
+          wireProtocol,
+          models: [{ id: 'shared-free-first-model', name: 'Shared model' }],
+        } },
+      }));
+      setCustomProviders(providers);
+      setProviderViewsReader(async () => buildRegistry(getActiveCatalog(), {
+        freellmapi: true, 'other-fixture': true,
+      }, {}));
+      try {
+        await expect(
+          resolveConnectedDefaultProviderIdForModel('shared-free-first-model', agent),
+        ).resolves.toBe('freellmapi');
+      } finally {
+        setCustomProviders([]);
+      }
+    },
+  );
+
   it('never resolves a Codex session to the Claude subscription, even for a retired Claude model', async () => {
     setAnthropicDiscoveredModels([
       {
