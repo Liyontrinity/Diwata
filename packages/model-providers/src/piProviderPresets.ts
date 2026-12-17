@@ -114,6 +114,33 @@ export function appendPiProviderPresets(presets: readonly ProviderPreset[]): Pro
       models: [],
     }])),
   });
+  if (!ids.has('arena')) out.push({
+    id: 'arena',
+    name: 'Arena API (formerly LMArena)',
+    regionHint: 'global',
+    authMethod: 'apiKey',
+    docsUrl: 'https://platform.arena.ai/docs/api',
+    runtimes: {
+      'claude-code': {
+        baseUrl: 'https://api.arena.ai',
+        wireProtocol: 'anthropic-messages',
+        modelsUrl: 'https://api.arena.ai/v1/models',
+        models: [{ id: 'arena-auto', name: 'Arena Auto', defaultEnabled: false, api: 'anthropic-messages' }],
+      },
+      codex: {
+        baseUrl: 'https://api.arena.ai/v1',
+        wireProtocol: 'openai-responses',
+        modelsUrl: 'https://api.arena.ai/v1/models',
+        models: [{ id: 'arena-auto', name: 'Arena Auto', defaultEnabled: false, api: 'openai-responses' }],
+      },
+      pi: {
+        baseUrl: 'https://api.arena.ai/v1',
+        wireProtocol: 'openai-chat',
+        modelsUrl: 'https://api.arena.ai/v1/models',
+        models: [{ id: 'arena-auto', name: 'Arena Auto', defaultEnabled: false, api: 'openai-completions' }],
+      },
+    },
+  });
   return out.map(preset => ({ ...preset, runtimes: Object.fromEntries(Object.entries(preset.runtimes).map(([agent, runtime]) => {
     if (!runtime) return [agent, runtime];
     return [agent, { ...runtime, models: runtime.models.map(originalModel => {
