@@ -62,6 +62,25 @@ export interface FinancialWorkspaceSummary {
   unknownRecordCount: number;
 }
 
+const ACCOUNT_KINDS = new Set(['cash', 'bank', 'brokerage', 'crypto', 'other']);
+const SOURCE_STATES = new Set(['confirmed', 'pending', 'stale', 'unknown']);
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isRecordSource(value: unknown, expectedProviderId: string): value is FinancialRecordSource {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const source = value as Partial<FinancialRecordSource>;
+  return isNonEmptyString(source.providerId)
+    && source.providerId === expectedProviderId
+    && isNonEmptyString(source.recordId)
+    && Number.isFinite(source.observedAtMs)
+    && Number.isFinite(source.fetchedAtMs)
+    && typeof source.state === 'string'
+    && SOURCE_STATES.has(source.state);
+}
+
 function decimalParts(value: string): { coefficient: bigint; scale: number } | null {
   const normalized = normalizeFinancialMoney({ amount: value, currency: 'XXX' });
   if (!normalized) return null;
@@ -109,33 +128,48 @@ export function summarizeFinancialWorkspace(
   grants: readonly FinancialPermissionGrant[] | null | undefined,
   nowMs: number,
 ): FinancialWorkspaceSummary | null {
-  if (!snapshot || typeof snapshot.userId !== 'string' || !snapshot.userId.trim()
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)
+    || !isNonEmptyString(snapshot.userId) || !Number.isFinite(nowMs)
     || !Number.isFinite(snapshot.capturedAtMs) || !Array.isArray(snapshot.accounts)
     || !Array.isArray(snapshot.transactions) || !Array.isArray(snapshot.budgets)
-    || !Array.isArray(snapshot.goals)) return null;
+    || !Array.isArray(snapshot.goals) || (grants !== null && grants !== undefined && !Array.isArray(grants))) return null;
+
+  if (grants && grants.some(grant => !grant || typeof grant !== 'object' || Array.isArray(grant)
+    || !isNonEmptyString(grant.accountId))) return null;
 
   const accountIds = new Set<string>();
   for (const account of snapshot.accounts) {
-    if (!account.id || !account.providerId || !account.name || accountIds.has(account.id)
-      || !normalizeFinancialMoney(account.balance) || !account.source
-      || account.source.providerId !== account.providerId
-      || !Number.isFinite(account.source.observedAtMs) || !Number.isFinite(account.source.fetchedAtMs)) return null;
+    if (!account || typeof account !== 'object' || Array.isArray(account)
+      || !isNonEmptyString(account.id) || !isNonEmptyString(account.providerId)
+      || !isNonEmptyString(account.name) || !ACCOUNT_KINDS.has(account.kind)
+      || accountIds.has(account.id) || !normalizeFinancialMoney(account.balance)
+      || !isRecordSource(account.source, account.providerId)) return null;
     accountIds.add(account.id);
-    const grant = grants?.find(item => item.accountId === account.id);
-    const decision = evaluateFinancialPermission(grant, {
+    const matchingGrants = grants?.filter(item => item.accountId === account.id) ?? [];
+    if (matchingGrants.length !== 1) return null;
+    const decision = evaluateFinancialPermission(matchingGrants[0], {
       userId: snapshot.userId, providerId: account.providerId, accountId: account.id,
       capability: 'observe', operation: 'balance.read',
     }, nowMs);
     if (!decision.allowed) return null;
   }
 
+  const transactionIds = new Set<string>();
   for (const transaction of snapshot.transactions) {
+    if (!transaction || typeof transaction !== 'object' || Array.isArray(transaction)
+      || !isNonEmptyString(transaction.id) || !isNonEmptyString(transaction.accountId)
+      || transactionIds.has(transaction.accountId + '\\u0000' + transaction.id)
+      || (transaction.direction !== 'inflow' && transaction.direction !== 'outflow')
+      || !Number.isFinite(transaction.occurredAtMs) || !isNonEmptyString(transaction.category)
+      || !normalizeFinancialMoney(transaction.amount)) return null;
     const account = snapshot.accounts.find(item => item.id === transaction.accountId);
-    if (!account || !transaction.id || !normalizeFinancialMoney(transaction.amount)
-      || !Number.isFinite(transaction.occurredAtMs) || !transaction.category || !transaction.source
-      || transaction.source.providerId !== account.providerId) return null;
-    const grant = grants?.find(item => item.accountId === account.id);
-    const decision = evaluateFinancialPermission(grant, {
+    if (!account || !isRecordSource(transaction.source, account.providerId)) return null;
+    const amount = normalizeFinancialMoney(transaction.amount);
+    if (!amount || compareFinancialDecimals(amount.amount, '0') === -1) return null;
+    transactionIds.add(transaction.accountId + '\\u0000' + transaction.id);
+    const matchingGrants = grants?.filter(item => item.accountId === account.id) ?? [];
+    if (matchingGrants.length !== 1) return null;
+    const decision = evaluateFinancialPermission(matchingGrants[0], {
       userId: snapshot.userId, providerId: account.providerId, accountId: account.id,
       capability: 'observe', operation: 'transaction.read',
     }, nowMs);
@@ -163,7 +197,7 @@ export function summarizeFinancialWorkspace(
     for (const transaction of snapshot.transactions) {
       if (transaction.amount.currency !== currency) continue;
       const amount = normalizeFinancialMoney(transaction.amount);
-      if (!amount || compareFinancialDecimals(amount.amount, '0') === -1) return null;
+      if (!amount) return null;
       const next = addMoney(transaction.direction === 'inflow' ? inflow : outflow, amount);
       if (!next) return null;
       if (transaction.direction === 'inflow') inflow = next; else outflow = next;
