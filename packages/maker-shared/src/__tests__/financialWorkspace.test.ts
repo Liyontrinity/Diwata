@@ -161,4 +161,43 @@ describe('summarizeFinancialWorkspace', () => {
     expect(summarizeFinancialWorkspace(snapshot, [grant('cash')], now)).toBeNull();
   });
 
+  it('excludes stale, pending, and unknown records from confirmed totals', () => {
+    const states = ['confirmed', 'stale', 'pending', 'unknown'] as const;
+    const accounts = states.map((state, index) => ({
+      id: state,
+      providerId: 'provider-1',
+      name: state,
+      kind: 'cash' as const,
+      balance: { amount: String((index + 1) * 10), currency: 'PHP' },
+      source: { ...source, recordId: 'account-' + state, state },
+    }));
+    const transactions = states.map((state, index) => ({
+      id: state,
+      accountId: state,
+      amount: { amount: String((index + 1) * 5), currency: 'PHP' },
+      direction: 'inflow' as const,
+      occurredAtMs: now,
+      category: 'income',
+      source: { ...source, recordId: 'transaction-' + state, state },
+    }));
+    const result = summarizeFinancialWorkspace(
+      { userId: 'user-1', capturedAtMs: now, accounts, transactions, budgets: [], goals: [] },
+      states.map(state => grant(state)),
+      now,
+    );
+
+    expect(result?.currencies).toEqual([{
+      currency: 'PHP',
+      assets: '10',
+      liabilities: '0',
+      netWorth: '10',
+      inflow: '5',
+      outflow: '0',
+      netCashFlow: '5',
+    }]);
+    expect(result?.staleRecordCount).toBe(2);
+    expect(result?.pendingRecordCount).toBe(2);
+    expect(result?.unknownRecordCount).toBe(2);
+  });
+
 });
