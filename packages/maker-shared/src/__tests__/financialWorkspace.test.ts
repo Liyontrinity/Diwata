@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { summarizeFinancialWorkspace } from '../financialWorkspace.js';
+import type { FinancialPermissionGrant } from '../financial.js';
+
+const now = 1_800_000_000_000;
+const grant = (accountId: string): FinancialPermissionGrant => ({
+  id: 'grant-' + accountId,
+  userId: 'user-1',
+  providerId: 'provider-1',
+  accountId,
+  capability: 'observe',
+  operations: ['balance.read', 'transaction.read'],
+  issuedAtMs: now - 1000,
+  expiresAtMs: now + 60_000,
+});
+const source = {
+  providerId: 'provider-1',
+  recordId: 'record-1',
+  observedAtMs: now - 1000,
+  fetchedAtMs: now,
+  state: 'confirmed' as const,
+};
+
+describe('summarizeFinancialWorkspace', () => {
+  it('aggregates exact decimal balances and cash flow without floating point', () => {
+    const snapshot = {
+      userId: 'user-1',
+      capturedAtMs: now,
+      accounts: [
+        { id: 'cash', providerId: 'provider-1', name: 'Cash', kind: 'cash' as const, balance: { amount: '100000000000000000.11', currency: 'PHP' }, source },
+        { id: 'debt', providerId: 'provider-1', name: 'Debt', kind: 'bank' as const, balance: { amount: '-0.11', currency: 'PHP' }, source },
+      ],
+      transactions: [
+        { id: 'in', accountId: 'cash', amount: { amount: '0.2', currency: 'PHP' }, direction: 'inflow' as const, occurredAtMs: now, category: 'income', source },
+        { id: 'out', accountId: 'cash', amount: { amount: '0.1', currency: 'PHP' }, direction: 'outflow' as const, occurredAtMs: now, category: 'food', source },
+      ],
+      budgets: [],
+      goals: [],
+    };
+    const result = summarizeFinancialWorkspace(snapshot, grant('cash'), now);
+    expect(result).toBeNull();
+  });
+
+  it('requires an observe grant for every account and its transactions', () => {
+    const snapshot = {
+      userId: 'user-1',
+      capturedAtMs: now,
+      accounts: [
+        { id: 'cash', providerId: 'provider-1', name: 'Cash', kind: 'cash' as const, balance: { amount: '100.25', currency: 'PHP' }, source },
+      ],
+      transactions: [
+        { id: 'in', accountId: 'cash', amount: { amount: '0.2', currency: 'PHP' }, direction: 'inflow' as const, occurredAtMs: now, category: 'income', source },
+        { id: 'out', accountId: 'cash', amount: { amount: '0.1', currency: 'PHP' }, direction: 'outflow' as const, occurredAtMs: now, category: 'food', source },
+      ],
+      budgets: [],
+      goals: [],
+    };
+    const result = summarizeFinancialWorkspace(snapshot, grant('cash'), now);
+    expect(result?.currencies[0]).toEqual({
+      currency: 'PHP',
+      assets: '100.25',
+      liabilities: '0',
+      netWorth: '100.25',
+      inflow: '0.2',
+      outflow: '0.1',
+      netCashFlow: '0.1',
+    });
+  });
+
+  it('fails closed when permission is missing or expired', () => {
+    const snapshot = {
+      userId: 'user-1',
+      capturedAtMs: now,
+      accounts: [
+        { id: 'cash', providerId: 'provider-1', name: 'Cash', kind: 'cash' as const, balance: { amount: '1', currency: 'PHP' }, source },
+      ],
+      transactions: [],
+      budgets: [],
+      goals: [],
+    };
+    expect(summarizeFinancialWorkspace(snapshot, null, now)).toBeNull();
+    expect(summarizeFinancialWorkspace(snapshot, { ...grant('cash'), expiresAtMs: now }, now)).toBeNull();
+  });
+
+  it('retains stale and unknown provenance counts rather than presenting them as confirmed', () => {
+    const snapshot = {
+      userId: 'user-1',
+      capturedAtMs: now,
+      accounts: [
+        { id: 'cash', providerId: 'provider-1', name: 'Cash', kind: 'cash' as const, balance: { amount: '1', currency: 'PHP' }, source: { ...source, state: 'stale' as const } },
+      ],
+      transactions: [],
+      budgets: [],
+      goals: [],
+    };
+    const result = summarizeFinancialWorkspace(snapshot, grant('cash'), now);
+    expect(result?.staleRecordCount).toBe(1);
+    expect(result?.unknownRecordCount).toBe(0);
+  });
+});
