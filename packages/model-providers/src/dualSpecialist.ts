@@ -13,8 +13,8 @@ export const DIWATA_SPECIALIST_MODELS = {
   },
   kimi: {
     providerId: 'moonshot-kimi-global',
-    modelId: 'kimi-k2.6',
-    requestedGeneration: 'October 2026 model generation',
+    modelId: 'kimi-k3.1-pro',
+    requestedGeneration: 'November 2026 model generation',
   },
 } as const;
 
