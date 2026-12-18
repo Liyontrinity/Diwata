@@ -12,7 +12,7 @@ export const DIWATA_SPECIALIST_MODELS = {
     requestedGeneration: 'November 2026 API generation',
   },
   kimi: {
-    providerId: 'moonshot',
+    providerId: 'moonshot-kimi-global',
     modelId: 'kimi-k2.6',
     requestedGeneration: 'October 2026 model generation',
   },
