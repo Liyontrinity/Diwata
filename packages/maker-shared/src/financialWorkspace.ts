@@ -122,7 +122,6 @@ export function summarizeFinancialWorkspace(
       || !Number.isFinite(account.source.observedAtMs) || !Number.isFinite(account.source.fetchedAtMs)) return null;
     accountIds.add(account.id);
     const grant = grants?.find(item => item.accountId === account.id);
-    const grant = grants?.find(item => item.accountId === account.id);
     const decision = evaluateFinancialPermission(grant, {
       userId: snapshot.userId, providerId: account.providerId, accountId: account.id,
       capability: 'observe', operation: 'balance.read',
@@ -135,6 +134,7 @@ export function summarizeFinancialWorkspace(
     if (!account || !transaction.id || !normalizeFinancialMoney(transaction.amount)
       || !Number.isFinite(transaction.occurredAtMs) || !transaction.category || !transaction.source
       || transaction.source.providerId !== account.providerId) return null;
+    const grant = grants?.find(item => item.accountId === account.id);
     const decision = evaluateFinancialPermission(grant, {
       userId: snapshot.userId, providerId: account.providerId, accountId: account.id,
       capability: 'observe', operation: 'transaction.read',
