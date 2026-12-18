@@ -229,7 +229,8 @@ function preflight(
     else if (options.contextClassification === 'sensitive' && options.allowSensitiveContext !== true) {
       reason = 'privacy-blocked';
     } else if (options.maxEstimatedCostUsd !== undefined &&
-      specialist.estimatedCostUsd === undefined) {
+      (specialist.estimatedCostUsd === undefined ||
+        !Number.isFinite(specialist.estimatedCostUsd) || specialist.estimatedCostUsd < 0)) {
       reason = 'cost-unknown';
     }
     if (reason) skipped.set(specialist.id, failure(specialist, reason));
