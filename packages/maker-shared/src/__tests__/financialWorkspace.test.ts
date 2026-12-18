@@ -97,4 +97,65 @@ describe('summarizeFinancialWorkspace', () => {
     expect(result?.staleRecordCount).toBe(1);
     expect(result?.unknownRecordCount).toBe(0);
   });
+
+  it('fails closed on invalid clock values, transaction directions, and provenance', () => {
+    const snapshot = {
+      userId: 'user-1',
+      capturedAtMs: now,
+      accounts: [
+        { id: 'cash', providerId: 'provider-1', name: 'Cash', kind: 'cash' as const, balance: { amount: '10', currency: 'PHP' }, source },
+      ],
+      transactions: [
+        { id: 'in', accountId: 'cash', amount: { amount: '1', currency: 'PHP' }, direction: 'inflow' as const, occurredAtMs: now, category: 'income', source },
+      ],
+      budgets: [],
+      goals: [],
+    };
+    expect(summarizeFinancialWorkspace(snapshot, [grant('cash')], Number.NaN)).toBeNull();
+    expect(summarizeFinancialWorkspace({
+      ...snapshot,
+      transactions: [{ ...snapshot.transactions[0], direction: 'refund' as never }],
+    }, [grant('cash')], now)).toBeNull();
+    expect(summarizeFinancialWorkspace({
+      ...snapshot,
+      accounts: [{ ...snapshot.accounts[0], source: { ...source, state: 'verified' as never } }],
+    }, [grant('cash')], now)).toBeNull();
+    expect(summarizeFinancialWorkspace({
+      ...snapshot,
+      transactions: [{ ...snapshot.transactions[0], source: { ...source, recordId: ' ' } }],
+    }, [grant('cash')], now)).toBeNull();
+  });
+
+  it('rejects ambiguous duplicate grants instead of selecting one arbitrarily', () => {
+    const snapshot = {
+      userId: 'user-1',
+      capturedAtMs: now,
+      accounts: [
+        { id: 'cash', providerId: 'provider-1', name: 'Cash', kind: 'cash' as const, balance: { amount: '10', currency: 'PHP' }, source },
+      ],
+      transactions: [],
+      budgets: [],
+      goals: [],
+    };
+    expect(summarizeFinancialWorkspace(snapshot, [grant('cash'), grant('cash')], now)).toBeNull();
+  });
+
+  it('rejects malformed grant collections and duplicate transaction identities', () => {
+    const snapshot = {
+      userId: 'user-1',
+      capturedAtMs: now,
+      accounts: [
+        { id: 'cash', providerId: 'provider-1', name: 'Cash', kind: 'cash' as const, balance: { amount: '10', currency: 'PHP' }, source },
+      ],
+      transactions: [
+        { id: 'same', accountId: 'cash', amount: { amount: '1', currency: 'PHP' }, direction: 'inflow' as const, occurredAtMs: now, category: 'income', source },
+        { id: 'same', accountId: 'cash', amount: { amount: '2', currency: 'PHP' }, direction: 'outflow' as const, occurredAtMs: now, category: 'food', source },
+      ],
+      budgets: [],
+      goals: [],
+    };
+    expect(summarizeFinancialWorkspace(snapshot, [null as never], now)).toBeNull();
+    expect(summarizeFinancialWorkspace(snapshot, [grant('cash')], now)).toBeNull();
+  });
+
 });
