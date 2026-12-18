@@ -4,7 +4,7 @@ import { runDualSpecialist, type DualSpecialistOptions, type SpecialistAdapter, 
 function adapters(overrides: Partial<Record<'deepseek' | 'kimi', Partial<SpecialistAdapter>>> = {}) {
   const make = (id: 'deepseek' | 'kimi'): SpecialistAdapter => ({
     id,
-    providerId: id === 'deepseek' ? 'deepseek' : 'moonshot',
+    providerId: id === 'deepseek' ? 'deepseek' : 'moonshot-kimi-global',
     modelId: id === 'deepseek' ? 'deepseek-flash' : 'kimi-k2.6',
     enabled: true,
     maxOutputTokens: 512,
