@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { runDualSpecialist, type SpecialistAdapter } from '../dualSpecialist.js';
+import { runDualSpecialist, type SpecialistAdapter, type SpecialistRequest } from '../dualSpecialist.js';
 
 function adapters(overrides: Partial<Record<'deepseek' | 'kimi', Partial<SpecialistAdapter>>> = {}) {
   const make = (id: 'deepseek' | 'kimi'): SpecialistAdapter => ({
@@ -9,7 +9,7 @@ function adapters(overrides: Partial<Record<'deepseek' | 'kimi', Partial<Special
     enabled: true,
     maxOutputTokens: 512,
     estimatedCostUsd: 0.01,
-    invoke: vi.fn(async () => ({ text: id + ' result' })),
+    invoke: vi.fn(async (_request: SpecialistRequest) => ({ text: id + ' result' })),
     ...overrides[id],
   });
   return [make('deepseek'), make('kimi')] as const;
@@ -41,7 +41,7 @@ describe('runDualSpecialist', () => {
   });
 
   it('preserves the successful answer when one provider fails', async () => {
-    const pair = adapters({ kimi: { invoke: vi.fn(async () => { throw new Error('offline'); }) } });
+    const pair = adapters({ kimi: { invoke: vi.fn(async (_request: SpecialistRequest) => { throw new Error('offline'); }) } });
     const result = await runDualSpecialist(options(pair));
     expect(result.outcomes.map(o => o.status)).toEqual(['success', 'failed']);
     expect(result.outcomes[1].failure).toBe('provider-error');
@@ -60,7 +60,7 @@ describe('runDualSpecialist', () => {
   });
 
   it('times out a stalled provider without discarding the other result', async () => {
-    const pair = adapters({ kimi: { invoke: vi.fn(() => new Promise(() => undefined)) } });
+    const pair = adapters({ kimi: { invoke: vi.fn((_request: SpecialistRequest) => new Promise<never>(() => undefined)) } });
     const result = await runDualSpecialist(options(pair, { timeoutMs: 5 }));
     expect(result.outcomes[1].failure).toBe('timeout');
     expect(result.outcomes[0].status).toBe('success');
@@ -85,7 +85,7 @@ describe('runDualSpecialist', () => {
   it('blocks the whole pair when the combined estimate exceeds the budget', async () => {
     const pair = adapters();
     const result = await runDualSpecialist(options(pair, { maxEstimatedCostUsd: 0.01 }));
-    expect(pair.every(s => s.invoke.mock.calls.length === 0)).toBe(true);
+    expect(pair.every(s => vi.mocked(s.invoke).mock.calls.length === 0)).toBe(true);
     expect(result.outcomes.every(o => o.failure === 'budget-exceeded')).toBe(true);
   });
 
@@ -94,7 +94,7 @@ describe('runDualSpecialist', () => {
     const result = await runDualSpecialist(options(pair, { mode: 'review' }));
     expect(pair[0].invoke).toHaveBeenCalledTimes(1);
     expect(pair[1].invoke).toHaveBeenCalledTimes(1);
-    expect(pair[1].invoke.mock.calls[0][0].prompt).toContain('DRAFT TO REVIEW');
+    expect(vi.mocked(pair[1].invoke).mock.calls[0][0].prompt).toContain('DRAFT TO REVIEW');
     expect(result.outcomes).toHaveLength(2);
   });
 
