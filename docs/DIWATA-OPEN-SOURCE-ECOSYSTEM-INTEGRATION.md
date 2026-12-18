@@ -364,3 +364,78 @@ The user must be able to disable either provider, disable dual consultation, set
 - Real provider calls are optional integration tests and must never run in ordinary unit-test CI.
 
 **Implementation status:** The existing main-branch catalog already lists DeepSeek and Kimi API presets. This amendment specifies the DIWATA-owned parallel consultation and synthesis behavior; it does not claim that the dual-call orchestration, UI, billing controls, or runtime tests have already been implemented.
+
+---
+
+# Model artifact amendment: DeepSeek November 2026 + Kimi October 2026, API and local modes
+
+Added 2026-12-18 at the user's explicit direction. This amendment specifies the two requested model generations and how DIWATA can use both without becoming multiple apps.
+
+## Requested model identities
+
+| Side | Requested generation | API identifier | Version behavior |
+|---|---|---|---|
+| Left specialist | DeepSeek V4.1 Flash, November 2026 generation | `deepseek-flash` | Rolling official API alias. The November 2026 release state was V4.1-Flash-1017; the same alias was advanced to V4.1-Flash-1214 on 2026-12-14. |
+| Right specialist | Kimi K2.6, October 2026 generation | `kimi-k2.6` | Explicit legacy/compatibility model ID. Availability depends on the Moonshot account and current model lifecycle; do not silently substitute a different Kimi model. |
+
+The current Kimi API catalog may offer newer models such as Kimi K3.1 Pro. DIWATA may expose those as separate selectable upgrades, but it must retain the user's requested Kimi K2.6 identity when that exact model is selected and available. If the provider retires or denies access to K2.6, show the exact failure and offer a deliberate model change; never silently rewrite the selection.
+
+## Official API paths
+
+- DeepSeek: OpenAI-compatible API base `https://api.deepseek.com`, model `deepseek-flash`. The official API also exposes model metadata at `GET /models`. The rolling alias is not a guarantee of a fixed November checkpoint.
+- Kimi global: OpenAI-compatible API base `https://api.moonshot.ai/v1`, model `kimi-k2.6` when enabled for the account. Kimi's global and China endpoints/credentials are separate region choices; do not mix API keys or base URLs.
+- Existing DIWATA provider catalog already includes DeepSeek and Moonshot/Kimi presets. Reuse those exact provider records, connection states, secure credential storage, model discovery, and request transport. Do not create duplicate provider identities or a second registry.
+- OpenAI compatibility does not mean identical model behavior. Preserve vendor-specific reasoning fields, multimodal limits, tool-call semantics, and response metadata through the existing provider adapter.
+
+## Local model installation: Hugging Face and equivalent sources
+
+If the user means downloading model weights from Hugging Face or another official model-artifact host, DIWATA should support an optional **local model manager** inside the same application. It should:
+- list only verified official model repositories and explicitly reviewed community quantizations;
+- show publisher, exact revision/commit, license, file format, quantization, total download size, estimated disk use, runtime requirements, and supported inference engines before download;
+- download to a user-selected model directory with resumable transfers, checksum verification, disk-space checks, cancellation, and cleanup of incomplete temporary files;
+- store model metadata and local paths in DIWATA's existing local-model catalog;
+- launch one compatible inference backend on demand, register it through the existing provider registry, and stop/unload it when idle;
+- never download weights automatically, fetch executable code from an untrusted quantization repository, or execute repository-provided scripts without explicit review;
+- distinguish official weights from third-party conversions and clearly disclose license changes or uncertainty.
+
+Higgsfield is a hosted creative platform, not the official source for these model weights. Use the official DeepSeek and Moonshot/Hugging Face model repositories and their published deployment instructions. Do not use unofficial "one-click model download" sites that ask for provider passwords or API keys.
+
+## Local hardware reality
+
+These are frontier-scale sparse models, not phone-sized models:
+- DeepSeek V4.1 Flash's official Hugging Face model card reports 763B total parameters. Local deployment requires the model's specific weight-conversion/inference path and substantial storage and accelerator resources.
+- Kimi K2.6's official model card reports 1T total parameters, 32B activated parameters, 256K context, and native INT4 quantization. Its documented deployment engines include vLLM, SGLang, and KTransformers.
+
+Sparse activation reduces per-token computation; it does **not** mean the full model weights disappear or fit into a phone's RAM. A rough raw 4-bit weight lower bound is approximately 382 GB for 763B parameters and 500 GB for 1T parameters, before metadata, runtime buffers, KV cache, filesystem overhead, and any non-4-bit tensors. Actual artifacts and formats vary, so the manager must calculate from the selected files rather than promise a fixed size.
+
+**Redmi A3 profile:** Do not offer either requested frontier model as an on-device inference download or attempt to load them on the user's ARMv7/4 GB RAM phone. The phone can use their APIs with credentials stored securely; it can also control a user-owned compatible desktop/server running the local model. That remote host is an optional execution target, not a required companion app or service.
+
+For future smaller-device support, DIWATA may separately offer genuinely compact distilled models or smaller specialist models after measuring RAM, storage, latency, battery, license, and ARMv7/ARM64 compatibility. Do not label a small distilled model as the full DeepSeek/Kimi generation.
+
+## Dual-brain runtime behavior
+
+The two specialists are invoked by DIWATA's existing central runtime:
+1. DIWATA determines whether dual consultation is worth the extra request cost.
+2. DIWATA sends task-scoped, privacy-filtered context to DeepSeek and Kimi concurrently.
+3. Each provider returns its own independent answer or failure state.
+4. DIWATA checks factual claims, calculations, assumptions, and contradictions; it does not treat agreement as proof.
+5. DIWATA produces one response in her own identity and voice.
+6. One provider timing out does not discard the other's result. Both failing returns a clear provider error and does not silently use a paid model.
+7. The providers do not own DIWATA's memory, permissions, tools, identity, or autonomous task execution.
+
+Dual consultation is opt-in/per-task or triggered by a bounded DIWATA policy; single-model use remains the default for routine requests. The user can independently enable/disable each provider and set request, token, and spend limits. A maximum of one review/critique round is allowed by default.
+
+## Acceptance tests
+
+- Exact DeepSeek and Kimi IDs are preserved; no silent alias substitution.
+- DeepSeek and Kimi API calls can run concurrently through the existing provider request path.
+- One success + one timeout/failure returns the available answer with an accurate partial-result state.
+- Both success triggers DIWATA-owned comparison and synthesis, not raw concatenation.
+- Both failure returns a visible failure without unauthorized provider fallback.
+- Provider credentials never enter renderer state, prompts, telemetry, logs, or source control.
+- Sensitive memory and financial records are excluded unless specifically authorized and required.
+- Local model download verifies publisher/revision/license/checksums and disk capacity before writing.
+- Local inference starts only on a qualified host and unloads cleanly after use.
+- Redmi A3 does not download or load these frontier weights.
+
+**Implementation status:** The existing main-branch catalog already has DeepSeek and Moonshot/Kimi API presets, and the existing local-model catalog provides an integration surface to inspect. This amendment records the requested exact versions, lifecycle behavior, and local-download constraints. It does not claim that concurrent orchestration, a model-download UI, local inference for these frontier models, or device tests are implemented.
