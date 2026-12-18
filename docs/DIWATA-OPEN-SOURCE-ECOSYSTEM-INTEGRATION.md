@@ -154,3 +154,82 @@ Every adapter must:
 ## Completion status
 
 This document is a research and integration decision record only. It does **not** mean the 27 repositories have been cloned, dependencies installed, source code merged, services deployed, APKs built, or device tests passed. Those steps require source-level implementation on a connected development workspace, version/license review, dependency lockfile changes, CI, and physical-device testing. Keep this PR unmerged until those steps are completed in scoped implementation PRs.
+
+
+---
+
+# Architectural amendment: DIWATA must remain one singular application
+
+Added 2026-12-18 at the user's explicit direction. This amendment overrides any interpretation of the repository catalog that would turn DIWATA into a collection of apps, agents, microservices, permanently running daemons, or separately managed products.
+
+## Non-negotiable product definition
+
+DIWATA is **one application with one integrated identity and one coherent user experience**. Internally, source code may be separated into small modules and packages for maintainability, but the user must not have to install, launch, configure, update, or manage companion apps or independent agents to use DIWATA's capabilities.
+
+The target is a compact, resource-efficient, modular monolith:
+- One application shell and lifecycle per platform.
+- One authoritative DIWATA runtime and orchestrator.
+- One model/provider registry and routing policy.
+- One canonical memory/session store and retrieval interface.
+- One permission, approval, security, and audit authority.
+- One integrated tool/capability registry.
+- One settings, update, diagnostics, and user experience.
+- Shared types and contracts; no duplicated competing implementations.
+- Platform-specific builds are allowed, but they remain builds of the same DIWATA product.
+
+"One app" does not mean every feature must be loaded or running at all times. It means capabilities are integrated into the same product and are activated only when needed.
+
+## Mandatory resource-efficiency rules
+
+1. **Small always-on core:** keep only lifecycle, state, permission checks, minimal scheduler state, and essential UI services resident.
+2. **Lazy capability activation:** browser, code execution, local inference, multimodal processing, graph retrieval, telemetry exporters, and gaming functions load only on demand.
+3. **Unload after use:** release model weights, browser contexts, temporary buffers, worker modules, file handles, and caches when idle; use bounded TTL/LRU caches.
+4. **No duplicate engines:** at most one selected browser engine per task, one selected inference backend per request, one canonical memory store, and one scheduler authority.
+5. **No always-on third-party daemons:** do not require Ollama, LiteLLM, Temporal, Hatchet, n8n, Langfuse, Phoenix, or any other companion service to keep DIWATA usable.
+6. **No unnecessary runtime frameworks:** prefer existing TypeScript/React Native/Electron capabilities and small in-process libraries. Introduce Rust/native code only when measured performance, footprint, security, or platform access justifies it.
+7. **Bound resource use:** every capability must declare memory/CPU/network/storage budgets, cancellation, timeouts, backpressure, and cleanup behavior.
+8. **Adaptive quality:** reduce concurrency, context size, cache size, image resolution, and background work when memory pressure or thermal throttling is detected.
+9. **No hidden resource use:** background activity, downloads, model storage, network usage, and remote compute must be visible and controllable.
+10. **Measure before optimizing:** collect reproducible cold-start, warm-idle, peak-RSS, memory-after-unload, CPU, battery, storage, and latency measurements on real target devices.
+
+## Clarification of external repository integration
+
+The 27 repositories in this document are **source references and candidates, not a shopping list of runtime dependencies**. Do not clone or merge all 27. For each capability:
+- Reuse the algorithm, protocol, or small compatible library in-process where license and technical architecture permit.
+- Prefer implementing a narrow DIWATA-owned adapter over adopting a whole external agent framework.
+- If a project requires a separate daemon, server, database, cloud account, companion application, or persistent service, it is not part of the default integrated core. It may only be considered as an optional remote execution endpoint when the feature inherently requires remote hardware or network service and the user explicitly enables it.
+- Any unavoidable helper process must be launched and managed transparently by DIWATA, on demand, with lifecycle, resource limits, health checks, cleanup, and a graceful fallback. It must not become a separately configured product.
+- Do not bundle projects with incompatible licenses or obligations. Review each exact release, transitive dependency, trademarks/assets, and distribution obligations before incorporation.
+
+### Updated disposition of the candidates
+
+| Capability | Preferred singular-app approach | Do not do |
+|---|---|---|
+| Agent orchestration | Keep DIWATA's existing maker-core; selectively port small patterns from LangGraph/Rig/PydanticAI if justified | Add three agent runtimes or independent agents |
+| Model access | Keep one provider registry; direct provider adapters; optional in-process llama.cpp only where device resources permit | Require a LiteLLM/Ollama server or duplicate routing registries |
+| Memory | Keep one canonical embedded local store; add compact indexing/temporal retrieval incrementally | Run separate Mem0/Graphiti/Letta databases as competing memory systems |
+| Browser | One integrated browser capability, loaded on demand; select one engine after benchmarking | Keep several browsers or browser daemons active |
+| MCP/tools | One in-app tool registry and permission gateway; implement only required protocol support | Expose duplicate tool registries or require a separately managed MCP gateway |
+| Code execution | Built-in restricted task runner for trusted operations; isolated execution only when required and transparently managed | Execute arbitrary model-generated code in the privileged core |
+| Evaluation | Lightweight local diagnostics and bounded structured traces; export only by opt-in | Always-on telemetry servers or upload raw prompts/memory |
+| Scheduling | Keep the existing in-app scheduler with durable local checkpoints | Deploy Temporal, Hatchet, and n8n as mandatory services |
+| Remote gaming | Integrate discovery and session controls in DIWATA; stream to a user-authorized remote host only when requested | Bundle or run a separate gaming app as a required part of DIWATA |
+
+## Device-first performance policy
+
+The low-memory mobile profile is the default design constraint, especially for the Redmi A3 class of device. Heavy features must be optional and capability-gated. ARMv7 and ARM64 are separate compatibility targets and must be tested separately.
+
+The existing 300–500 MB resident target must be treated as a **measurement goal for a clearly defined idle profile**, not as a promise that full local LLM inference, a full browser engine, multimodal models, or gaming streaming can all fit inside that budget simultaneously. Establish separate budgets for idle core, active UI, browser task, model inference, and remote streaming. Prefer remote compute only when explicitly enabled and disclose its cost/privacy implications.
+
+## Required acceptance criteria before calling the architecture complete
+
+- A single DIWATA installation and launch flow per platform; no mandatory companion apps or manually started servers.
+- One authoritative runtime, memory, provider registry, tool registry, scheduler, and permission/audit path.
+- No third-party service is required for basic offline app startup and core operation.
+- Optional capabilities are lazy-loaded, cancellable, unloadable, and fail gracefully.
+- Measure and publish cold start, idle RAM, peak RAM by capability, and memory reclamation after each capability closes.
+- No unbounded caches, unbounded agent loops, uncontrolled concurrency, or persistent browser/model sessions by default.
+- Run automated tests plus real-device profiling on Redmi A3-class hardware and separate ARMv7/ARM64 builds.
+- Preserve existing functionality and migration compatibility; do not merge the integration catalog as evidence that these criteria have already passed.
+
+**Status:** This amendment records the user's product and architecture requirement. It is not an implementation or a claim that current binaries meet the performance targets.
