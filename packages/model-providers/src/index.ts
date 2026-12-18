@@ -1,3 +1,19 @@
+export { runDualSpecialist, DIWATA_SPECIALIST_MODELS } from './dualSpecialist.js';
+export type {
+  SpecialistId,
+  DualSpecialistMode,
+  ContextClassification,
+  SpecialistFailure,
+  SpecialistUsage,
+  SpecialistResponse,
+  SpecialistRequest,
+  SpecialistAdapter,
+  SpecialistOutcome,
+  DualSpecialistSynthesisInput,
+  DualSpecialistOptions,
+  DualSpecialistResult,
+} from './dualSpecialist.js';
+
 export { parseModelAccessExchangeRate } from './modelAccessExchangeRate.js';
 export { parseModelDisplayPricing, type ModelDisplayPricing, type ModelDisplayPricingSummary, type SummaryQuote } from './modelDisplayPricing.js';
 export { compactModelDisplayName } from './compactModelName.js';
