@@ -5,7 +5,7 @@ function adapters(overrides: Partial<Record<'deepseek' | 'kimi', Partial<Special
   const make = (id: 'deepseek' | 'kimi'): SpecialistAdapter => ({
     id,
     providerId: id === 'deepseek' ? 'deepseek' : 'moonshot-kimi-global',
-    modelId: id === 'deepseek' ? 'deepseek-flash' : 'kimi-k2.6',
+    modelId: id === 'deepseek' ? 'deepseek-flash' : 'kimi-k3.1-pro',
     enabled: true,
     maxOutputTokens: 512,
     estimatedCostUsd: 0.01,
