@@ -93,7 +93,7 @@ describe('summarizeFinancialWorkspace', () => {
       budgets: [],
       goals: [],
     };
-    const result = summarizeFinancialWorkspace(snapshot, grant('cash'), now);
+    const result = summarizeFinancialWorkspace(snapshot, [grant('cash')], now);
     expect(result?.staleRecordCount).toBe(1);
     expect(result?.unknownRecordCount).toBe(0);
   });
