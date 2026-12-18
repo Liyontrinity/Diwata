@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { runDualSpecialist, type SpecialistAdapter, type SpecialistRequest } from '../dualSpecialist.js';
+import { runDualSpecialist, type DualSpecialistOptions, type SpecialistAdapter, type SpecialistRequest } from '../dualSpecialist.js';
 
 function adapters(overrides: Partial<Record<'deepseek' | 'kimi', Partial<SpecialistAdapter>>> = {}) {
   const make = (id: 'deepseek' | 'kimi'): SpecialistAdapter => ({
@@ -18,7 +18,7 @@ function adapters(overrides: Partial<Record<'deepseek' | 'kimi', Partial<Special
 const synthesize = vi.fn(async ({ outcomes }: { outcomes: readonly { status: string }[] }) =>
   'DIWATA: ' + outcomes.filter(o => o.status === 'success').length + ' result(s) synthesized');
 
-function options(specialists = adapters(), extra: Record<string, unknown> = {}) {
+function options(specialists = adapters(), extra: Partial<DualSpecialistOptions> = {}): DualSpecialistOptions {
   return {
     mode: 'parallel' as const,
     prompt: 'Analyze this task.',
@@ -94,7 +94,7 @@ describe('runDualSpecialist', () => {
     const result = await runDualSpecialist(options(pair, { mode: 'review' }));
     expect(pair[0].invoke).toHaveBeenCalledTimes(1);
     expect(pair[1].invoke).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(pair[1].invoke).mock.calls[0][0].prompt).toContain('DRAFT TO REVIEW');
+    expect(vi.mocked(pair[1].invoke).mock.calls[0]![0].prompt).toContain('DRAFT TO REVIEW');
     expect(result.outcomes).toHaveLength(2);
   });
 
@@ -106,7 +106,7 @@ describe('runDualSpecialist', () => {
     expect(result.outcomes).toHaveLength(1);
   });
 
-  it('rejects duplicate or missing specialist adapters', async () => {
+  it('honors cancellation before dispatch without invoking either provider', async () => {\n    const pair = adapters();\n    const controller = new AbortController();\n    controller.abort();\n    const result = await runDualSpecialist(options(pair, { signal: controller.signal }));\n    expect(pair.every(s => vi.mocked(s.invoke).mock.calls.length === 0)).toBe(true);\n    expect(result.outcomes.every(o => o.failure === 'cancelled')).toBe(true);\n  });\n\n  it('rejects duplicate or missing specialist adapters', async () => {
     await expect(runDualSpecialist(options([adapters()[0], adapters()[0]]))).rejects.toThrow(
       'Exactly one DeepSeek and one Kimi adapter are required',
     );
