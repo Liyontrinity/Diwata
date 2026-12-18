@@ -8,6 +8,9 @@
  */
 import {
   DIWATA_SPECIALIST_MODELS,
+  runDualSpecialist,
+  type DualSpecialistOptions,
+  type DualSpecialistResult,
   type SpecialistAdapter,
   type SpecialistRequest,
   type SpecialistResponse,
@@ -71,4 +74,19 @@ export function createDiwataSpecialistAdapters(): readonly SpecialistAdapter[] {
       DIWATA_SPECIALIST_MODELS.kimi.modelId,
     ),
   ];
+}
+
+
+/**
+ * Runs DIWATA's specialist pair through the existing authenticated desktop
+ * provider runtime. The caller must supply DIWATA's central synthesis function;
+ * this wrapper never lets either specialist become the user-facing authority.
+ */
+export function runDiwataSpecialists(
+  options: Omit<DualSpecialistOptions, 'specialists'>,
+): Promise<DualSpecialistResult> {
+  return runDualSpecialist({
+    ...options,
+    specialists: createDiwataSpecialistAdapters(),
+  });
 }
