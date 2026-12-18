@@ -195,7 +195,9 @@ export function summarizeFinancialWorkspace(
     let inflow = zero(currency);
     let outflow = zero(currency);
     for (const account of snapshot.accounts) {
-      if (account.balance.currency !== currency) continue;
+      // Stale, pending, and unknown balances are visible through provenance counts,
+      // but must not be mixed into the confirmed financial position.
+      if (account.balance.currency !== currency || account.source.state !== 'confirmed') continue;
       const liability = compareFinancialDecimals(account.balance.amount, '0') === -1;
       const amount = liability ? account.balance.amount.slice(1) : account.balance.amount;
       const next = addMoney(liability ? liabilities : assets, { amount, currency });
@@ -203,7 +205,8 @@ export function summarizeFinancialWorkspace(
       if (liability) liabilities = next; else assets = next;
     }
     for (const transaction of snapshot.transactions) {
-      if (transaction.amount.currency !== currency) continue;
+      // Only provider-confirmed transactions contribute to confirmed cash flow.
+      if (transaction.amount.currency !== currency || transaction.source.state !== 'confirmed') continue;
       const amount = normalizeFinancialMoney(transaction.amount);
       if (!amount) return null;
       const next = addMoney(transaction.direction === 'inflow' ? inflow : outflow, amount);
