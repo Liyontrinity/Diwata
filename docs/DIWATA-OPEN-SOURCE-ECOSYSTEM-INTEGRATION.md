@@ -439,3 +439,38 @@ Dual consultation is opt-in/per-task or triggered by a bounded DIWATA policy; si
 - Redmi A3 does not download or load these frontier weights.
 
 **Implementation status:** The existing main-branch catalog already has DeepSeek and Moonshot/Kimi API presets, and the existing local-model catalog provides an integration surface to inspect. This amendment records the requested exact versions, lifecycle behavior, and local-download constraints. It does not claim that concurrent orchestration, a model-download UI, local inference for these frontier models, or device tests are implemented.
+
+
+---
+
+# Provider and local-artifact verification addendum
+
+Verified 2026-12-18 against the repository's current `main` provider catalogs and official provider/model documentation.
+
+## What is already present in the application source
+
+The existing `packages/model-providers` catalog on `main` already includes:
+- A native DeepSeek provider preset with `deepseek-flash` and `deepseek-v4-pro`.
+- Moonshot global and China provider model records, including `kimi-k2.6`, `kimi-k3`, and newer Kimi models.
+- An OpenRouter preset containing `moonshotai/kimi-k2.6` as an alternate compatible route.
+- Existing local-model catalog and managed llama.cpp/Ollama download/runtime surfaces.
+
+Therefore, do not add duplicate DeepSeek or Kimi provider identities, duplicate credentials, or a second local-model manager. Reuse the existing model-provider registry, endpoint configuration, credential storage, local-model metadata, and runtime lifecycle.
+
+## Version pinning and current API availability
+
+- DeepSeek's official API uses the rolling model ID `deepseek-flash`. As of 2026-12-18, the official alias resolves to V4.1-Flash-1214. The October 17, 2026 artifact `deepseek-ai/DeepSeek-V4.1-Flash-1017` is the appropriate immutable local artifact when the user specifically wants that earlier generation. The November 13 API capability announcement did not create a permanently pinned November model ID.
+- Moonshot's current model list marks `kimi-k2.6` as unavailable to newly registered accounts and scheduled for deprecation in late December 2026. Existing eligible accounts may continue to use it while the provider serves it. DIWATA must show an access/deprecation warning and must never silently substitute K3.1 or another model.
+- The global and China Moonshot API endpoints and credentials are separate provider configurations. Keep the selected region and key paired; do not silently move credentials between regions.
+
+## Local model feasibility
+
+The official DeepSeek V4.1 Flash-1017 Hugging Face artifact is approximately 510 GB in its listed FP8 checkpoint form. The Kimi K2.6 vLLM deployment recipe describes approximately 595 GB on disk for its packed INT4 variant and a 714 GB VRAM minimum for that deployment profile. These are host/server-class models, not phone downloads.
+
+For local use, expose these as optional remote-host model installations only after the host passes model-specific hardware, runtime, disk, license, and checksum checks. The existing Redmi A3 profile (ARMv7, 4 GB RAM) must never be offered these downloads or attempt local inference. API use remains the practical phone path. Running both locally at once would require over a terabyte of model storage before runtime/KV-cache overhead and a multi-accelerator host; do not imply that a normal desktop or gaming PC can run both simultaneously without checking its actual memory topology.
+
+## Implementation boundary
+
+Provider catalog entries and local-model management are already present, but this does **not** implement dual consultation. The missing code is a DIWATA-owned coordinator integrated into the existing runtime: bounded concurrent calls to the two configured provider records, task-scoped context minimization, cancellation and partial-result handling, cost limits, result comparison, and one DIWATA-authored synthesis. It must reuse existing provider and credential infrastructure and must not create a separate app, agent runtime, registry, or mandatory background service.
+
+**Status:** This addendum is documentation and verified repository research. It does not claim that concurrent dual-model orchestration, new UI controls, or local deployment of either frontier model has been implemented or tested.
