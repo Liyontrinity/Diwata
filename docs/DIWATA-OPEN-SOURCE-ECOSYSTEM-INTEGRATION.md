@@ -367,7 +367,7 @@ The user must be able to disable either provider, disable dual consultation, set
 
 ---
 
-# Model artifact amendment: DeepSeek November 2026 + Kimi October 2026, API and local modes
+# Model artifact amendment: DeepSeek November 2026 + Kimi November 2026, API and official-app modes
 
 Added 2026-12-18 at the user's explicit direction. This amendment specifies the two requested model generations and how DIWATA can use both without becoming multiple apps.
 
@@ -376,14 +376,14 @@ Added 2026-12-18 at the user's explicit direction. This amendment specifies the 
 | Side | Requested generation | API identifier | Version behavior |
 |---|---|---|---|
 | Left specialist | DeepSeek V4.1 Flash, November 2026 generation | `deepseek-flash` | Rolling official API alias. The November 2026 release state was V4.1-Flash-1017; the same alias was advanced to V4.1-Flash-1214 on 2026-12-14. |
-| Right specialist | Kimi K2.6, October 2026 generation | `kimi-k2.6` | Explicit legacy/compatibility model ID. Availability depends on the Moonshot account and current model lifecycle; do not silently substitute a different Kimi model. |
+| Right specialist | Kimi K3.1 Pro, November 2026 generation | `kimi-k3.1-pro` | November-current flagship model. Use this exact model when the account/API route supports it; never silently downgrade to K2.6 or another variant. |
 
-The current Kimi API catalog may offer newer models such as Kimi K3.1 Pro. DIWATA may expose those as separate selectable upgrades, but it must retain the user's requested Kimi K2.6 identity when that exact model is selected and available. If the provider retires or denies access to K2.6, show the exact failure and offer a deliberate model change; never silently rewrite the selection.
+Kimi K3.1 Pro is the requested November-generation target. Older K2-series models are compatibility/history only and must not be used as the default. If the provider denies access to K3.1 Pro, show the exact failure and offer an explicit user-approved alternative; never silently downgrade.
 
 ## Official API paths
 
 - DeepSeek: OpenAI-compatible API base `https://api.deepseek.com`, model `deepseek-flash`. The official API also exposes model metadata at `GET /models`. The rolling alias is not a guarantee of a fixed November checkpoint.
-- Kimi global: OpenAI-compatible API base `https://api.moonshot.ai/v1`, model `kimi-k2.6` when enabled for the account. Kimi's global and China endpoints/credentials are separate region choices; do not mix API keys or base URLs.
+- Kimi global: OpenAI-compatible API base `https://api.moonshot.ai/v1`, model `kimi-k3.1-pro` when enabled for the account. Kimi's global and China endpoints/credentials are separate region choices; do not mix API keys or base URLs.
 - Existing DIWATA provider catalog already includes DeepSeek and Moonshot/Kimi presets. Reuse those exact provider records, connection states, secure credential storage, model discovery, and request transport. Do not create duplicate provider identities or a second registry.
 - OpenAI compatibility does not mean identical model behavior. Preserve vendor-specific reasoning fields, multimodal limits, tool-call semantics, and response metadata through the existing provider adapter.
 
@@ -404,7 +404,7 @@ Higgsfield is a hosted creative platform, not the official source for these mode
 
 These are frontier-scale sparse models, not phone-sized models:
 - DeepSeek V4.1 Flash's official Hugging Face model card reports 763B total parameters. Local deployment requires the model's specific weight-conversion/inference path and substantial storage and accelerator resources.
-- Kimi K2.6's official model card reports 1T total parameters, 32B activated parameters, 256K context, and native INT4 quantization. Its documented deployment engines include vLLM, SGLang, and KTransformers.
+- Kimi K3.1 Pro is a 3T-class flagship with a 1M-token context window. Its full weights are far beyond the Redmi A3's memory and storage budget; the phone must use hosted inference or an explicitly connected remote host, never attempt local loading.
 
 Sparse activation reduces per-token computation; it does **not** mean the full model weights disappear or fit into a phone's RAM. A rough raw 4-bit weight lower bound is approximately 382 GB for 763B parameters and 500 GB for 1T parameters, before metadata, runtime buffers, KV cache, filesystem overhead, and any non-4-bit tensors. Actual artifacts and formats vary, so the manager must calculate from the selected files rather than promise a fixed size.
 
@@ -451,8 +451,8 @@ Verified 2026-12-18 against the repository's current `main` provider catalogs an
 
 The existing `packages/model-providers` catalog on `main` already includes:
 - A native DeepSeek provider preset with `deepseek-flash` and `deepseek-v4-pro`.
-- Moonshot global and China provider model records, including `kimi-k2.6`, `kimi-k3`, and newer Kimi models.
-- An OpenRouter preset containing `moonshotai/kimi-k2.6` as an alternate compatible route.
+- Moonshot global and China provider model records, including `kimi-k3.1-pro` and other supported Kimi models.
+- Compatible third-party routing may expose Kimi K3.1 Pro under provider-specific identifiers; only use routes that explicitly map to the selected K3.1 Pro model and disclose their billing.
 - Existing local-model catalog and managed llama.cpp/Ollama download/runtime surfaces.
 
 Therefore, do not add duplicate DeepSeek or Kimi provider identities, duplicate credentials, or a second local-model manager. Reuse the existing model-provider registry, endpoint configuration, credential storage, local-model metadata, and runtime lifecycle.
@@ -460,12 +460,12 @@ Therefore, do not add duplicate DeepSeek or Kimi provider identities, duplicate 
 ## Version pinning and current API availability
 
 - DeepSeek's official API uses the rolling model ID `deepseek-flash`. As of 2026-12-18, the official alias resolves to V4.1-Flash-1214. The October 17, 2026 artifact `deepseek-ai/DeepSeek-V4.1-Flash-1017` is the appropriate immutable local artifact when the user specifically wants that earlier generation. The November 13 API capability announcement did not create a permanently pinned November model ID.
-- Moonshot's current model list marks `kimi-k2.6` as unavailable to newly registered accounts and scheduled for deprecation in late December 2026. Existing eligible accounts may continue to use it while the provider serves it. DIWATA must show an access/deprecation warning and must never silently substitute K3.1 or another model.
+- Moonshot's November-current Kimi K3.1 Pro is available through its official model/API catalog, but the API is separately billed. The consumer Free plan offers limited app/web usage, not guaranteed unlimited access. DIWATA must not automate the consumer website or bypass its usage limits.
 - The global and China Moonshot API endpoints and credentials are separate provider configurations. Keep the selected region and key paired; do not silently move credentials between regions.
 
 ## Local model feasibility
 
-The official DeepSeek V4.1 Flash-1017 Hugging Face artifact is approximately 510 GB in its listed FP8 checkpoint form. The Kimi K2.6 vLLM deployment recipe describes approximately 595 GB on disk for its packed INT4 variant and a 714 GB VRAM minimum for that deployment profile. These are host/server-class models, not phone downloads.
+DeepSeek V4.1 Flash-1017 and Kimi K3.1 Pro are not practical local models for the Redmi A3. The device uses hosted API routes or manual official-app handoff; no multi-hundred-billion/trillion-parameter weights are downloaded to the phone.
 
 For local use, expose these as optional remote-host model installations only after the host passes model-specific hardware, runtime, disk, license, and checksum checks. The existing Redmi A3 profile (ARMv7, 4 GB RAM) must never be offered these downloads or attempt local inference. API use remains the practical phone path. Running both locally at once would require over a terabyte of model storage before runtime/KV-cache overhead and a multi-accelerator host; do not imply that a normal desktop or gaming PC can run both simultaneously without checking its actual memory topology.
 
@@ -474,3 +474,14 @@ For local use, expose these as optional remote-host model installations only aft
 Provider catalog entries and local-model management are already present, but this does **not** implement dual consultation. The missing code is a DIWATA-owned coordinator integrated into the existing runtime: bounded concurrent calls to the two configured provider records, task-scoped context minimization, cancellation and partial-result handling, cost limits, result comparison, and one DIWATA-authored synthesis. It must reuse existing provider and credential infrastructure and must not create a separate app, agent runtime, registry, or mandatory background service.
 
 **Status:** This addendum is documentation and verified repository research. It does not claim that concurrent dual-model orchestration, new UI controls, or local deployment of either frontier model has been implemented or tested.
+
+
+## Official free-app access and the no-quota-bypass rule
+
+The user wants both specialists to feel like their official consumer apps while keeping DIWATA as one app. This cannot be honestly represented as guaranteed unlimited programmatic inference:
+
+- DeepSeek's consumer app/web experience is free, but its API is separately billed. The API model alias `deepseek-flash` is rolling: November 2026 used V4.1-Flash-1017; the provider advanced that alias to V4.1-Flash-1214 on 2026-12-14. DIWATA must label the alias as rolling and must not claim that the API is the free app quota.
+- Kimi's official Free plan provides limited usage for K3.1 Pro on the web/app; its quota is not published and the service may require waiting or upgrading after the allowance is exhausted. Kimi API access is separately billed.
+- A user-authorized official-app handoff may open the official DeepSeek or Kimi experience and prepare a prompt for manual submission. The user must complete the interaction and bring the result back. Do not automate the consumer sites, reuse session cookies, reverse-engineer private endpoints, share accounts, or circumvent rate limits.
+- DIWATA's integrated API route must be opt-in, cost-aware, and must never silently switch to a paid provider. If no genuinely free authorized route is available, state that clearly and offer the manual official-app handoff.
+- FreeLLMAPI remains the configured secondary provider/token gateway and fallback only for providers/models it actually exposes. It does not transform paid DeepSeek/Kimi APIs into free unlimited services.
