@@ -106,7 +106,7 @@ function sourceCounts(snapshot: FinancialWorkspaceSnapshot): { stale: number; un
 
 export function summarizeFinancialWorkspace(
   snapshot: FinancialWorkspaceSnapshot,
-  grant: FinancialPermissionGrant | null | undefined,
+  grants: readonly FinancialPermissionGrant[] | null | undefined,
   nowMs: number,
 ): FinancialWorkspaceSummary | null {
   if (!snapshot || typeof snapshot.userId !== 'string' || !snapshot.userId.trim()
@@ -121,6 +121,8 @@ export function summarizeFinancialWorkspace(
       || account.source.providerId !== account.providerId
       || !Number.isFinite(account.source.observedAtMs) || !Number.isFinite(account.source.fetchedAtMs)) return null;
     accountIds.add(account.id);
+    const grant = grants?.find(item => item.accountId === account.id);
+    const grant = grants?.find(item => item.accountId === account.id);
     const decision = evaluateFinancialPermission(grant, {
       userId: snapshot.userId, providerId: account.providerId, accountId: account.id,
       capability: 'observe', operation: 'balance.read',
