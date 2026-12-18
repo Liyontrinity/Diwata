@@ -59,6 +59,7 @@ export interface FinancialWorkspaceSummary {
   accountCount: number;
   transactionCount: number;
   staleRecordCount: number;
+  pendingRecordCount: number;
   unknownRecordCount: number;
 }
 
@@ -115,10 +116,11 @@ function addMoney(left: FinancialMoney, right: FinancialMoney): FinancialMoney |
   return amount === null ? null : { amount, currency: left.currency };
 }
 function zero(currency: string): FinancialMoney { return { amount: '0', currency }; }
-function sourceCounts(snapshot: FinancialWorkspaceSnapshot): { stale: number; unknown: number } {
+function sourceCounts(snapshot: FinancialWorkspaceSnapshot): { stale: number; pending: number; unknown: number } {
   const sources = [...snapshot.accounts.map(item => item.source), ...snapshot.transactions.map(item => item.source)];
   return {
     stale: sources.filter(source => source.state === 'stale').length,
+    pending: sources.filter(source => source.state === 'pending').length,
     unknown: sources.filter(source => source.state === 'unknown').length,
   };
 }
@@ -217,5 +219,5 @@ export function summarizeFinancialWorkspace(
   const counts = sourceCounts(snapshot);
   return { currencies: summaries, accountCount: snapshot.accounts.length,
     transactionCount: snapshot.transactions.length, staleRecordCount: counts.stale,
-    unknownRecordCount: counts.unknown };
+    pendingRecordCount: counts.pending, unknownRecordCount: counts.unknown };
 }
