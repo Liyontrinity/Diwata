@@ -37,7 +37,7 @@ describe('summarizeFinancialWorkspace', () => {
       budgets: [],
       goals: [],
     };
-    const result = summarizeFinancialWorkspace(snapshot, [grant('cash')], now);
+    const result = summarizeFinancialWorkspace(snapshot, [grant('cash'), grant('debt')], now);
     expect(result?.currencies[0]).toEqual({ currency: 'PHP', assets: '100000000000000000.11', liabilities: '0.11', netWorth: '100000000000000000', inflow: '0.2', outflow: '0.1', netCashFlow: '0.1' });
   });
 
