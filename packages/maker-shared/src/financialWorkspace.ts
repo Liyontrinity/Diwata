@@ -134,9 +134,14 @@ export function summarizeFinancialWorkspace(
     || !Array.isArray(snapshot.transactions) || !Array.isArray(snapshot.budgets)
     || !Array.isArray(snapshot.goals) || (grants !== null && grants !== undefined && !Array.isArray(grants))) return null;
 
-  if (grants && grants.some(grant => !grant || typeof grant !== 'object' || Array.isArray(grant)
-    || !isNonEmptyString(grant.accountId))) return null;
+  const grantsByAccountId = new Map<string, FinancialPermissionGrant>();
+  for (const grant of grants ?? []) {
+    if (!grant || typeof grant !== 'object' || Array.isArray(grant)
+      || !isNonEmptyString(grant.accountId) || grantsByAccountId.has(grant.accountId)) return null;
+    grantsByAccountId.set(grant.accountId, grant);
+  }
 
+  const accountsById = new Map<string, FinancialAccount>();
   const accountIds = new Set<string>();
   for (const account of snapshot.accounts) {
     if (!account || typeof account !== 'object' || Array.isArray(account)
@@ -145,9 +150,10 @@ export function summarizeFinancialWorkspace(
       || accountIds.has(account.id) || !normalizeFinancialMoney(account.balance)
       || !isRecordSource(account.source, account.providerId)) return null;
     accountIds.add(account.id);
-    const matchingGrants = grants?.filter(item => item.accountId === account.id) ?? [];
-    if (matchingGrants.length !== 1) return null;
-    const decision = evaluateFinancialPermission(matchingGrants[0], {
+    accountsById.set(account.id, account);
+    const accountGrant = grantsByAccountId.get(account.id);
+    if (!accountGrant) return null;
+    const decision = evaluateFinancialPermission(accountGrant, {
       userId: snapshot.userId, providerId: account.providerId, accountId: account.id,
       capability: 'observe', operation: 'balance.read',
     }, nowMs);
@@ -162,14 +168,14 @@ export function summarizeFinancialWorkspace(
       || (transaction.direction !== 'inflow' && transaction.direction !== 'outflow')
       || !Number.isFinite(transaction.occurredAtMs) || !isNonEmptyString(transaction.category)
       || !normalizeFinancialMoney(transaction.amount)) return null;
-    const account = snapshot.accounts.find(item => item.id === transaction.accountId);
+    const account = accountsById.get(transaction.accountId);
     if (!account || !isRecordSource(transaction.source, account.providerId)) return null;
     const amount = normalizeFinancialMoney(transaction.amount);
     if (!amount || compareFinancialDecimals(amount.amount, '0') === -1) return null;
     transactionIds.add(transaction.accountId + '\\u0000' + transaction.id);
-    const matchingGrants = grants?.filter(item => item.accountId === account.id) ?? [];
-    if (matchingGrants.length !== 1) return null;
-    const decision = evaluateFinancialPermission(matchingGrants[0], {
+    const accountGrant = grantsByAccountId.get(account.id);
+    if (!accountGrant) return null;
+    const decision = evaluateFinancialPermission(accountGrant, {
       userId: snapshot.userId, providerId: account.providerId, accountId: account.id,
       capability: 'observe', operation: 'transaction.read',
     }, nowMs);
