@@ -82,20 +82,23 @@ describe('summarizeFinancialWorkspace', () => {
     expect(summarizeFinancialWorkspace(snapshot, [{ ...grant('cash'), expiresAtMs: now }], now)).toBeNull();
   });
 
-  it('retains stale and unknown provenance counts rather than presenting them as confirmed', () => {
+  it('retains stale, pending, and unknown provenance counts rather than presenting them as confirmed', () => {
     const snapshot = {
       userId: 'user-1',
       capturedAtMs: now,
       accounts: [
-        { id: 'cash', providerId: 'provider-1', name: 'Cash', kind: 'cash' as const, balance: { amount: '1', currency: 'PHP' }, source: { ...source, state: 'stale' as const } },
+        { id: 'stale', providerId: 'provider-1', name: 'Stale', kind: 'cash' as const, balance: { amount: '1', currency: 'PHP' }, source: { ...source, state: 'stale' as const } },
+        { id: 'pending', providerId: 'provider-1', name: 'Pending', kind: 'cash' as const, balance: { amount: '2', currency: 'PHP' }, source: { ...source, state: 'pending' as const } },
+        { id: 'unknown', providerId: 'provider-1', name: 'Unknown', kind: 'cash' as const, balance: { amount: '3', currency: 'PHP' }, source: { ...source, state: 'unknown' as const } },
       ],
       transactions: [],
       budgets: [],
       goals: [],
     };
-    const result = summarizeFinancialWorkspace(snapshot, [grant('cash')], now);
+    const result = summarizeFinancialWorkspace(snapshot, [grant('stale'), grant('pending'), grant('unknown')], now);
     expect(result?.staleRecordCount).toBe(1);
-    expect(result?.unknownRecordCount).toBe(0);
+    expect(result?.pendingRecordCount).toBe(1);
+    expect(result?.unknownRecordCount).toBe(1);
   });
 
   it('fails closed on invalid clock values, transaction directions, and provenance', () => {
