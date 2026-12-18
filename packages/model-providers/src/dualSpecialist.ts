@@ -341,7 +341,7 @@ export async function runDualSpecialist(
     return {
       mode: options.mode,
       outcomes: orderedOutcomes,
-      finalText: successful.map(o => o.response?.text ?? '').filter(Boolean).join('\n\n'),
+      finalText: 'DIWATA could not safely synthesize the specialist responses. Review the individual results or retry.',
       partial: true,
       synthesisError: options.signal?.aborted ? 'cancelled' : 'failed',
     };
