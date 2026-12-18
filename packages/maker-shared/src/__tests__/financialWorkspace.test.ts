@@ -37,8 +37,8 @@ describe('summarizeFinancialWorkspace', () => {
       budgets: [],
       goals: [],
     };
-    const result = summarizeFinancialWorkspace(snapshot, grant('cash'), now);
-    expect(result).toBeNull();
+    const result = summarizeFinancialWorkspace(snapshot, [grant('cash')], now);
+    expect(result?.currencies[0]).toEqual({ currency: 'PHP', assets: '100000000000000000.11', liabilities: '0.11', netWorth: '100000000000000000', inflow: '0.2', outflow: '0.1', netCashFlow: '0.1' });
   });
 
   it('requires an observe grant for every account and its transactions', () => {
@@ -55,7 +55,7 @@ describe('summarizeFinancialWorkspace', () => {
       budgets: [],
       goals: [],
     };
-    const result = summarizeFinancialWorkspace(snapshot, grant('cash'), now);
+    const result = summarizeFinancialWorkspace(snapshot, [grant('cash')], now);
     expect(result?.currencies[0]).toEqual({
       currency: 'PHP',
       assets: '100.25',
@@ -79,7 +79,7 @@ describe('summarizeFinancialWorkspace', () => {
       goals: [],
     };
     expect(summarizeFinancialWorkspace(snapshot, null, now)).toBeNull();
-    expect(summarizeFinancialWorkspace(snapshot, { ...grant('cash'), expiresAtMs: now }, now)).toBeNull();
+    expect(summarizeFinancialWorkspace(snapshot, [{ ...grant('cash'), expiresAtMs: now }], now)).toBeNull();
   });
 
   it('retains stale and unknown provenance counts rather than presenting them as confirmed', () => {
