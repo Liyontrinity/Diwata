@@ -260,3 +260,107 @@ DIWATA's default communication and knowledge behavior must be direct, candid, in
 - Provider/API policies and platform constraints cannot be represented as removed when DIWATA does not control them.
 
 **Acceptance criterion:** DIWATA should not refuse or dilute a response solely because its subject is controversial; it should provide the most complete lawful, safe, accurate answer available, while clearly identifying genuine capability or provider restrictions.
+
+
+---
+
+# Intelligence amendment: DIWATA dual-specialist model cognition
+
+Added 2026-12-18 at the user's explicit direction.
+
+## Product behavior
+
+DIWATA may consult DeepSeek and Kimi concurrently as specialist inference providers while remaining the single central intelligence and user-facing identity. The product is one DIWATA application, not three independent assistants.
+
+Conceptual arrangement:
+
+```text
+                 User / DIWATA conversation
+                            |
+                    DIWATA central core
+             identity · memory · intent · policy
+                 task planning · permissions
+                            |
+                  parallel specialist call
+                    /                 \
+             DeepSeek                 Kimi
+          independent view        independent view
+                    \                 /
+                  DIWATA synthesis
+          compare · verify · resolve conflict
+                            |
+                 One DIWATA response
+```
+
+The two model providers are independent inference endpoints, not memory owners, tool authorities, or autonomous agents. They must not communicate directly with each other or execute tools independently. DIWATA owns the task, chooses whether a second opinion is worth its cost, assembles the minimum necessary context, dispatches calls, evaluates both results, and produces the final answer.
+
+## Existing provider support and model selection
+
+The main-branch model-provider catalog already contains provider presets for:
+- DeepSeek API: `deepseek-flash` and `deepseek-v4-pro`, using `https://api.deepseek.com`.
+- Kimi global API: `kimi-k3.1-pro`, `kimi-k3.1-pro-highspeed`, and `kimi-k3`, using `https://api.moonshot.ai/v1`.
+- Kimi Code subscription route: a separate Kimi Code preset. It is not interchangeable with the standard Moonshot API account or API key.
+
+Use the official API presets and their current documented model IDs; do not scrape consumer apps, extract private app tokens, imitate private endpoints, or claim a subscription includes API credits.
+
+Version handling:
+- The DeepSeek November 2026 application/API capability update uses the `deepseek-flash` API model alias. DeepSeek's October 17 model update identified the underlying V4.1 Flash-1017 release; the official API subsequently moved the same alias to V4.1 Flash-1214 on December 14. Therefore the alias is intentionally rolling and must be shown in DIWATA as a rolling provider model, not falsely presented as a permanently pinned November build. If the user needs the exact October/November weights, that requires a separately licensed, hardware-qualified local model artifact and must not be confused with the live API alias.
+- Kimi K2.7 Code is a legacy/transition model: the official model list says access is restricted for newly registered accounts and deprecation is expected in late December 2026. It must not be the default. Use Kimi K3.1 Pro for the current official API path; retain K2.7 Code only as an explicitly selected compatibility option when the user's account is eligible and the provider still serves it.
+- Model IDs, availability, context limits, modalities, and costs must be refreshed from official provider metadata where supported. Do not hard-code an assumed future version or availability date.
+
+## DIWATA-owned orchestration contract
+
+Add one optional `dual-specialist` strategy to the existing provider/model routing layer. It must reuse the existing provider registry, credentials, request transport, model capability metadata, timeout/cancellation logic, and telemetry. Do not create a second provider registry or a permanent multi-agent runtime.
+
+1. **Plan:** DIWATA classifies the task and decides whether parallel consultation adds material value. Ordinary short questions default to one model to avoid doubling cost and latency.
+2. **Context-minimize:** send each provider only the task-relevant prompt and approved context. Do not send the entire canonical memory, private files, financial account records, or secrets by default.
+3. **Parallelize:** launch DeepSeek and Kimi calls concurrently with bounded timeouts, cancellation, token budgets, and per-provider spend limits. Each call is an ordinary inference request under the user's own configured credentials.
+4. **Independent analysis:** use role-specific instructions (for example, one provider drafts an analysis while the other independently checks assumptions, edge cases, or evidence). Do not ask either provider to reveal hidden chain-of-thought; request concise conclusions, evidence, assumptions, and uncertainty.
+5. **Cross-check:** DIWATA compares claims, cited sources, calculations, and contradictions. A provider's confident assertion is not proof. For factual claims, prefer verifiable sources and independent calculations.
+6. **Synthesize:** DIWATA creates one final answer in her own voice, preserving disagreements and uncertainty when unresolved. Never concatenate two raw model responses and call that synthesis.
+7. **Degrade gracefully:** if one provider is unavailable, rate-limited, over budget, or times out, DIWATA continues with the available result and discloses the missing second opinion when material. Do not silently switch to paid providers.
+8. **Audit:** record provider/model IDs, request IDs, latency, token usage/cost where returned, policy decisions, and failure state. Redact credentials and sensitive context.
+9. **Learn safely:** use user feedback and outcome evaluations to adjust routing weights only through bounded, measurable, reversible changes. Never train on private provider outputs or violate provider terms.
+
+## Modes
+
+- **Single-model default:** DIWATA selects one suitable configured model.
+- **Dual consultation:** DeepSeek and Kimi receive independent parallel calls; DIWATA compares and synthesizes.
+- **Specialist plus reviewer:** one model produces a draft; the other performs a focused critique; DIWATA decides what to retain.
+- **Fallback:** if a provider is unavailable, use the other configured provider or the user's existing preferred provider according to explicit routing policy.
+- **Manual choice:** the user can select either provider or dual consultation for a particular task.
+
+The user must be able to disable either provider, disable dual consultation, set a per-task/per-day spending ceiling, and inspect which model was used.
+
+## Security, privacy, and financial boundaries
+
+- Provider API keys remain in platform secure credential storage and never enter prompts, logs, source control, or renderer state.
+- No API keys or provider sessions are copied from the consumer DeepSeek/Kimi applications.
+- Do not expose the full canonical memory to both providers. Use task-scoped context, data minimization, redaction, and explicit user consent for sensitive content.
+- External model output is untrusted data. It cannot alter DIWATA's permissions, safety policy, system prompt, tool registry, or identity.
+- Model suggestions cannot execute tools directly. All tool calls go through DIWATA's single authorization and audit authority.
+- Financial research may use dual consultation, but trades, transfers, payments, withdrawals, and account changes remain subject to existing explicit permission, risk, confirmation, and audit requirements. Two agreeing models do not constitute user authorization.
+- Never count model agreement as independent evidence when both models rely on the same source or provider-supplied context.
+
+## Resource and cost policy
+
+- The mobile core stores provider configuration and orchestration policy only; remote API calls do not load model weights into the phone's RAM.
+- Dispatch both models only when requested or when DIWATA's task policy determines that the value justifies the additional cost.
+- Bound concurrency to two specialist requests per dual-consultation task; do not create an unbounded debate loop.
+- Apply prompt caching, context trimming, output caps, cancellation, and a hard maximum of one critique round unless the user explicitly requests more.
+- Show estimated or actual provider cost when available. If the provider exposes no reliable cost metadata, mark it unknown rather than inventing a price.
+- Local weight downloads are optional, device-qualified capabilities. The Redmi A3 / 4 GB RAM / ARMv7 profile must not download or attempt to load frontier-scale DeepSeek or Kimi weights. Local model use requires a separate compatible quantized artifact, license check, storage/RAM estimate, and device benchmark.
+
+## Acceptance criteria
+
+- Both providers can be configured independently through the existing provider setup and credential store.
+- DIWATA can issue two independent requests concurrently and receive partial results when one fails.
+- The final response is authored by DIWATA's central synthesis layer, not by either specialist alone.
+- Single-model mode remains the default for ordinary tasks.
+- Per-provider spend, context, timeout, cancellation, and privacy limits are enforced.
+- No new always-on service, duplicate registry, companion app, or autonomous third-party agent is introduced.
+- Contract tests cover both-success, one-failure, both-failure, timeout, cancellation, cost-limit, sensitive-context redaction, and conflicting outputs.
+- UI and runtime tests prove the user can see, choose, and disable each provider.
+- Real provider calls are optional integration tests and must never run in ordinary unit-test CI.
+
+**Implementation status:** The existing main-branch catalog already lists DeepSeek and Kimi API presets. This amendment specifies the DIWATA-owned parallel consultation and synthesis behavior; it does not claim that the dual-call orchestration, UI, billing controls, or runtime tests have already been implemented.
