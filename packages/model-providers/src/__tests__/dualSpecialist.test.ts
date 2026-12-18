@@ -106,7 +106,16 @@ describe('runDualSpecialist', () => {
     expect(result.outcomes).toHaveLength(1);
   });
 
-  it('honors cancellation before dispatch without invoking either provider', async () => {\n    const pair = adapters();\n    const controller = new AbortController();\n    controller.abort();\n    const result = await runDualSpecialist(options(pair, { signal: controller.signal }));\n    expect(pair.every(s => vi.mocked(s.invoke).mock.calls.length === 0)).toBe(true);\n    expect(result.outcomes.every(o => o.failure === 'cancelled')).toBe(true);\n  });\n\n  it('rejects duplicate or missing specialist adapters', async () => {
+  it('honors cancellation before dispatch without invoking either provider', async () => {
+    const pair = adapters();
+    const controller = new AbortController();
+    controller.abort();
+    const result = await runDualSpecialist(options(pair, { signal: controller.signal }));
+    expect(pair.every(s => vi.mocked(s.invoke).mock.calls.length === 0)).toBe(true);
+    expect(result.outcomes.every(o => o.failure === 'cancelled')).toBe(true);
+  });
+
+  it('rejects duplicate or missing specialist adapters', async () => {
     await expect(runDualSpecialist(options([adapters()[0], adapters()[0]]))).rejects.toThrow(
       'Exactly one DeepSeek and one Kimi adapter are required',
     );
