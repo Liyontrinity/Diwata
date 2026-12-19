@@ -8,14 +8,13 @@ export type EpistemicVerdict = 'YES' | 'NO' | 'I_DONT_KNOW';
 export type EvidencePolarity = 'supports' | 'contradicts';
 
 export interface ClaimEvidence {
-  /** Stable identifier for the evidence source; duplicates count once. */
+  /** Stable identifier for the evidence source; repeated observations are grouped. */
   sourceId: string;
   polarity: EvidencePolarity;
   /** Source reliability supplied by a separately governed trust policy. */
   reliability: number;
   /** How directly this evidence bears on this exact claim. */
   relevance: number;
-  /** Optional provenance for audit and later review. */
   observedAt?: string;
   description?: string;
 }
@@ -56,26 +55,27 @@ export function assessClaim(
     throw new RangeError('Invalid epistemic policy');
   }
 
-  const unique = new Map<string, ClaimEvidence>();
+  const sources = new Map<string, { support: number; opposition: number }>();
   for (const item of evidence) {
     if (!item.sourceId.trim() || !validUnitInterval(item.reliability) || !validUnitInterval(item.relevance)) {
       throw new RangeError('Evidence requires a source ID and reliability/relevance in [0, 1]');
     }
-    // A source contributes at most once to avoid duplicate-count inflation.
-    if (!unique.has(item.sourceId)) unique.set(item.sourceId, item);
+    const contribution = item.reliability * item.relevance;
+    const current = sources.get(item.sourceId) ?? { support: 0, opposition: 0 };
+    if (item.polarity === 'supports') current.support = Math.min(1, current.support + contribution);
+    else current.opposition = Math.min(1, current.opposition + contribution);
+    sources.set(item.sourceId, current);
   }
 
-  const items = [...unique.values()];
-  const support = items.filter(item => item.polarity === 'supports')
-    .reduce((sum, item) => sum + item.reliability * item.relevance, 0);
-  const opposition = items.filter(item => item.polarity === 'contradicts')
-    .reduce((sum, item) => sum + item.reliability * item.relevance, 0);
+  const independentSourceCount = sources.size;
+  const support = [...sources.values()].reduce((sum, source) => sum + source.support, 0);
+  const opposition = [...sources.values()].reduce((sum, source) => sum + source.opposition, 0);
   const total = support + opposition;
   const supportShare = total > 0 ? support / total : null;
   const opposingShare = total > 0 ? opposition / total : null;
   const reasons: string[] = [];
 
-  if (items.length < rules.minimumIndependentSources) {
+  if (independentSourceCount < rules.minimumIndependentSources) {
     reasons.push('Insufficient independent evidence sources');
   }
   if (total === 0) reasons.push('No usable evidence');
@@ -84,7 +84,7 @@ export function assessClaim(
     reasons.push('Materially conflicting evidence');
   }
 
-  const enoughSources = items.length >= rules.minimumIndependentSources;
+  const enoughSources = independentSourceCount >= rules.minimumIndependentSources;
   const verdict: EpistemicVerdict = enoughSources && supportShare !== null
     && supportShare >= rules.decisiveShare && (opposingShare ?? 1) <= rules.maximumOpposingShare
     ? 'YES'
@@ -97,11 +97,5 @@ export function assessClaim(
     reasons.push('Evidence does not meet the decision threshold');
   }
 
-  return {
-    verdict,
-    supportShare,
-    opposingShare,
-    independentSourceCount: items.length,
-    reasons,
-  };
+  return { verdict, supportShare, opposingShare, independentSourceCount, reasons };
 }
