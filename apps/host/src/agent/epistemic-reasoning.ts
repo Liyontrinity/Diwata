@@ -23,6 +23,7 @@ export interface EpistemicPolicy {
   minimumIndependentSources: number;
   decisiveShare: number;
   maximumOpposingShare: number;
+  minimumEvidenceStrength: number;
 }
 
 export interface EpistemicAssessment {
@@ -38,6 +39,7 @@ const DEFAULT_POLICY: EpistemicPolicy = {
   minimumIndependentSources: 1,
   decisiveShare: 0.75,
   maximumOpposingShare: 0.2,
+  minimumEvidenceStrength: 0.5,
 };
 
 function validUnitInterval(value: number): boolean {
@@ -51,6 +53,7 @@ export function assessClaim(
   const rules = { ...DEFAULT_POLICY, ...policy };
   if (!Number.isInteger(rules.minimumIndependentSources) || rules.minimumIndependentSources < 1
     || !validUnitInterval(rules.decisiveShare) || !validUnitInterval(rules.maximumOpposingShare)
+    || !Number.isFinite(rules.minimumEvidenceStrength) || rules.minimumEvidenceStrength <= 0
     || rules.decisiveShare <= 0.5 || rules.maximumOpposingShare >= rules.decisiveShare) {
     throw new RangeError('Invalid epistemic policy');
   }
@@ -84,7 +87,11 @@ export function assessClaim(
     reasons.push('Materially conflicting evidence');
   }
 
-  const enoughSources = independentSourceCount >= rules.minimumIndependentSources;
+  const enoughSources = independentSourceCount >= rules.minimumIndependentSources
+    && total >= rules.minimumEvidenceStrength;
+  if (total > 0 && total < rules.minimumEvidenceStrength) {
+    reasons.push('Total evidence strength is below the minimum');
+  }
   const verdict: EpistemicVerdict = enoughSources && supportShare !== null
     && supportShare >= rules.decisiveShare && (opposingShare ?? 1) <= rules.maximumOpposingShare
     ? 'YES'
