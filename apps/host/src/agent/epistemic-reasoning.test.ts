@@ -39,6 +39,16 @@ test('counts each evidence source only once', () => {
   assert.equal(assessment.independentSourceCount, 1);
 });
 
+
+test('retains contradictory observations from one source without counting it twice', () => {
+  const assessment = assessClaim([
+    evidence('same-sensor', 'supports'),
+    evidence('same-sensor', 'contradicts'),
+  ]);
+  assert.equal(assessment.independentSourceCount, 1);
+  assert.equal(assessment.verdict, 'I_DONT_KNOW');
+});
+
 test('rejects invalid evidence and policies', () => {
   assert.throws(() => assessClaim([evidence('bad', 'supports', 2)]), RangeError);
   assert.throws(() => assessClaim([], { decisiveShare: 0.5 }), RangeError);
