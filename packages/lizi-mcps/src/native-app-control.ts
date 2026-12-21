@@ -1121,6 +1121,34 @@ export class NativeAppControlPolicy {
           }
         }
         if (userApproved) {
+          this.pruneExpired();
+          if (!this.grants.has(grant.grantId)) {
+            const consent = this.ensureConsent({
+              sessionId,
+              platform: input.platform,
+              deviceId,
+              actions: [input.action],
+              ...(target ? { reason: `Requested action: ${input.action} (${target}).` } : {}),
+            });
+            const auditId = this.recordAudit({
+              event: 'action',
+              decision: 'denied',
+              sessionId,
+              platform: input.platform,
+              deviceId,
+              action: input.action,
+              tier,
+              reasonCode: 'CONSENT_REQUIRED',
+              ...(target ? { target } : {}),
+            });
+            return {
+              ok: false,
+              errorCode: 'CONSENT_REQUIRED',
+              message: `Explicit user consent is required before this action: ${consent.summary}`,
+              auditId,
+              consent,
+            };
+          }
           this.pendingConfirmations.delete(request.confirmationId);
           confirmationId = request.confirmationId;
           this.recordAudit({

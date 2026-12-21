@@ -264,6 +264,55 @@ describe('native app control policy', () => {
     expect(callback).toHaveBeenCalledTimes(2);
   });
 
+  it('stops an in-flight confirmation when the grant is revoked before execution', async () => {
+    const { policy } = makePolicy();
+    const grant = await grantActions(policy, { actions: ['input_text'] });
+    const run = vi.fn(async () => 'typed');
+    const result = await policy.execute(
+      {
+        sessionId: 'session-1',
+        platform: 'android',
+        deviceId: 'device-1',
+        action: 'input_text',
+        args: { text: 'secret-value' },
+        requestUserConfirmation: async () => {
+          policy.revokeGrant(grant.grantId);
+          return true;
+        },
+      },
+      run,
+    );
+    expect(result).toMatchObject({ ok: false, errorCode: 'CONSENT_REQUIRED' });
+    expect(run).not.toHaveBeenCalled();
+    expect(policy.listAudit().at(-1)).toMatchObject({
+      event: 'action',
+      decision: 'denied',
+      reasonCode: 'CONSENT_REQUIRED',
+    });
+  });
+
+  it('stops an in-flight confirmation when the grant expires before execution', async () => {
+    const { policy, advance } = makePolicy({ grantTtlMs: 1_000 });
+    await grantActions(policy, { actions: ['input_text'] });
+    const run = vi.fn(async () => 'typed');
+    const result = await policy.execute(
+      {
+        sessionId: 'session-1',
+        platform: 'android',
+        deviceId: 'device-1',
+        action: 'input_text',
+        args: { text: 'secret-value' },
+        requestUserConfirmation: async () => {
+          advance(1_001);
+          return true;
+        },
+      },
+      run,
+    );
+    expect(result).toMatchObject({ ok: false, errorCode: 'CONSENT_REQUIRED' });
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it('fails closed when OS permissions are missing and never claims a bypass', async () => {
     const { policy } = makePolicy();
     await grantActions(policy, { platform: 'macos', deviceId: 'mac-1', actions: ['observe'] });

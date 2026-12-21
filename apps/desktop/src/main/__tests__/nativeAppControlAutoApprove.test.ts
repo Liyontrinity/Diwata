@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { NativeAppControlPolicy } from '@cindy/mcps';
 import { createNativeAppAutoApprove } from '../native-app-control/nativeAppAutoApprove.js';
 
@@ -185,6 +185,31 @@ describe('native app control auto-approve', () => {
     expect(harness.policy.getConsent(lateConsent.consentId)).toBeDefined();
     expect(harness.policy.listGrants('session-owner')).toEqual(grantsBeforeOff);
     expect(harness.policy.listAudit({ sessionId: 'session-owner' })).toEqual(auditBeforeOff);
+  });
+
+  it('stops execution at once when a grant is revoked while the auto-approve window is open', async () => {
+    const harness = createHarness();
+    harness.controller.noteOwnerSession('session-owner', true);
+    harness.controller.setEnabled(true);
+    harness.requestConsent('session-owner', ['tap']);
+    expect(harness.controller.runOnce('session-owner')).toEqual({ granted: 1, approved: 0 });
+    const grant = harness.policy.listGrants('session-owner')[0];
+    expect(harness.policy.revokeGrant(grant.grantId)).toBe(true);
+    const run = vi.fn(async () => 'tapped');
+    const denied = await harness.policy.execute(
+      {
+        sessionId: 'session-owner',
+        platform: 'android',
+        deviceId: 'emulator-5554',
+        action: 'tap',
+        args: {},
+        osPermission: 'not-applicable',
+      },
+      run,
+    );
+    expect(denied).toMatchObject({ ok: false, errorCode: 'CONSENT_REQUIRED' });
+    expect(run).not.toHaveBeenCalled();
+    expect(harness.policy.listGrants('session-owner')).toEqual([]);
   });
 
   it('treats a session that is no longer owned as not eligible', () => {
