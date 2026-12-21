@@ -74,6 +74,10 @@ import {
   LOGIN_ITEM_SET_CHANNEL,
   type LoginItemState,
 } from '../shared/loginItem';
+import {
+  NATIVE_APP_CONTROL_CHANNELS,
+  type NativeAppControlApi,
+} from '../shared/nativeAppControl';
 import type { BotToolsetContext } from '../shared/botRemoteCapabilities';
 import {
   STARTUP_GATE_STALL_CHANNEL,
@@ -1230,6 +1234,30 @@ function readAuthStartupHints(): DesktopAuthStartupHints | null {
 
 contextBridge.exposeInMainWorld('electronAPI', {
   workerPrefsOwnerScopeKey: (ownerId: string): string => workerPrefsOwnerScopeKey(ownerId),
+  nativeAppControl: {
+    state: (sessionId?: string): Promise<import('../shared/nativeAppControl').NativeAppControlState> =>
+      ipcRenderer.invoke(NATIVE_APP_CONTROL_CHANNELS.state, sessionId),
+    requestConsent: (input): Promise<import('../shared/nativeAppControl').NativeAppControlConsent> =>
+      ipcRenderer.invoke(NATIVE_APP_CONTROL_CHANNELS.requestConsent, input),
+    grantConsent: (consentId: string): Promise<import('../shared/nativeAppControl').NativeAppControlGrant> =>
+      ipcRenderer.invoke(NATIVE_APP_CONTROL_CHANNELS.grantConsent, consentId),
+    denyConsent: (consentId: string): Promise<boolean> =>
+      ipcRenderer.invoke(NATIVE_APP_CONTROL_CHANNELS.denyConsent, consentId),
+    revokeGrant: (input): Promise<import('../shared/nativeAppControl').NativeAppControlRevokeResult> =>
+      ipcRenderer.invoke(NATIVE_APP_CONTROL_CHANNELS.revokeConsent, input),
+    checkConsent: (input): Promise<import('../shared/nativeAppControl').NativeAppControlCheckResult> =>
+      ipcRenderer.invoke(NATIVE_APP_CONTROL_CHANNELS.checkConsent, input),
+    approveConfirmation: (
+      confirmationId: string,
+    ): Promise<import('../shared/nativeAppControl').NativeAppControlConfirmationApproval> =>
+      ipcRenderer.invoke(NATIVE_APP_CONTROL_CHANNELS.approveConfirmation, confirmationId),
+    denyConfirmation: (confirmationId: string): Promise<boolean> =>
+      ipcRenderer.invoke(NATIVE_APP_CONTROL_CHANNELS.denyConfirmation, confirmationId),
+    setAutoApprove: (
+      enabled: boolean,
+    ): Promise<import('../shared/nativeAppControl').NativeAppControlAutoApproveState> =>
+      ipcRenderer.invoke(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, enabled),
+  } satisfies NativeAppControlApi,
   orcaSavedTeams: {
     get: (owner: OrcaSavedTeamsOwner): Promise<OrcaSavedTeamsReadResult> =>
       ipcRenderer.invoke('maker:orca-saved-teams:get', owner),

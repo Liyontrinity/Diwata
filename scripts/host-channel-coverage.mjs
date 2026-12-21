@@ -34,6 +34,11 @@ const DEVICE_LINK_DESKTOP_REASON = '过渡期：设备身份、目录、设置�
 
 export const OWNERSHIP_RULES = [
   ...invokeOwnership,
+  {
+    owner: 'W', kind: 'invoke',
+    reason: '原生应用控制同意与确认状态只保存在 Desktop 主进程内存，由本机 Android adb 工具校验；Host 尚未运行 adb，重启后清空',
+    channel: /^native-app-control:/,
+  },
   ...deviceInvokeRules,
   {
     owner: 'W', reason: '可信窗口回执会话模型偏好的准备与保存结果', kind: 'event',

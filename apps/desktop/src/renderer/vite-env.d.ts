@@ -1295,6 +1295,7 @@ type ElectronLocalDbSessionListUsageOptions = Omit<
 
 interface ElectronAPI {
   workerPrefsOwnerScopeKey: (ownerId: string) => string;
+  nativeAppControl: import('../shared/nativeAppControl').NativeAppControlApi;
   orcaSavedTeams: {
     get: (owner: import('@cindy/maker-shared/orca-saved-teams').OrcaSavedTeamsOwner) =>
       Promise<import('@cindy/maker-shared/orca-saved-teams').OrcaSavedTeamsReadResult>;

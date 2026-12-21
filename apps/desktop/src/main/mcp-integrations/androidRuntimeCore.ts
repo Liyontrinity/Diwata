@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import JSZip from 'jszip';
+import { NativeAppControlPolicy } from '@cindy/mcps';
 import type {
   AndroidAdbPathSource,
   AndroidAdbPreparationState,
@@ -20,8 +21,17 @@ import type {
   AndroidScreenState,
   AndroidStatusSummary,
   AndroidUiNode,
+  NativeAppAction,
+  NativeAppConfirmationRequest,
+  NativeAppControlErrorCode,
+  NativeAppExecutionResult,
 } from '@cindy/mcps';
 import type { AndroidAutomationSettings } from '../savedSettingsProjections.js';
+import {
+  createNativeAppAutoApprove,
+  type NativeAppAutoApproveController,
+  type NativeAppAutoApproveSettings,
+} from '../native-app-control/nativeAppAutoApprove.js';
 import { createLogger } from '../logger.js';
 
 const logger = createLogger('mcp/cindy_android');
@@ -95,6 +105,55 @@ type AndroidToolResult<T> = AndroidToolOk<T> | AndroidToolErr;
 
 export interface AndroidMcpDepsOptions {
   isAndroidAutomationEnabled?: (context?: AndroidMcpCallContext) => boolean;
+  confirmSensitiveAction?: (request: NativeAppConfirmationRequest) => boolean | Promise<boolean>;
+  isOwnerSession?: (context?: AndroidMcpCallContext) => boolean;
+}
+
+const ANDROID_TOOL_APP_ACTIONS: Partial<Record<AndroidMcpToolName, NativeAppAction>> = {
+  get_device_state: 'observe',
+  tap: 'tap',
+  swipe: 'swipe',
+  input_text: 'input_text',
+  press_key: 'press_key',
+  launch_app: 'launch_app',
+};
+
+const ANDROID_APP_CONTROL_ERROR_CODES: Record<NativeAppControlErrorCode, AndroidMcpErrorCode> = {
+  SESSION_REQUIRED: 'APP_CONTROL_SESSION_REQUIRED',
+  ACTION_UNSUPPORTED: 'APP_CONTROL_UNSUPPORTED',
+  CAPABILITY_UNSUPPORTED: 'APP_CONTROL_UNSUPPORTED',
+  OS_PERMISSION_REQUIRED: 'APP_CONTROL_OS_PERMISSION_REQUIRED',
+  CONSENT_REQUIRED: 'APP_CONTROL_CONSENT_REQUIRED',
+  CONFIRMATION_REQUIRED: 'APP_CONTROL_CONFIRMATION_REQUIRED',
+  EXECUTION_FAILED: 'ANDROID_DRIVER_ERROR',
+};
+
+function toAndroidAppControlError(
+  outcome: Extract<NativeAppExecutionResult<unknown>, { ok: false }>,
+): AndroidToolErr {
+  const nativeControl: Record<string, unknown> = { audit_id: outcome.auditId };
+  if (outcome.consent) {
+    nativeControl.consent = {
+      consent_id: outcome.consent.consentId,
+      summary: outcome.consent.summary,
+      actions: [...outcome.consent.actions],
+      risks: [...outcome.consent.risks],
+      expires_at: outcome.consent.expiresAt,
+    };
+  }
+  if (outcome.confirmation) {
+    nativeControl.confirmation = {
+      confirmation_id: outcome.confirmation.confirmationId,
+      summary: outcome.confirmation.summary,
+      expires_at: outcome.confirmation.expiresAt,
+    };
+  }
+  return {
+    ok: false,
+    errorCode: ANDROID_APP_CONTROL_ERROR_CODES[outcome.errorCode],
+    message: outcome.message,
+    data: { native_app_control: nativeControl },
+  };
 }
 
 interface AdbCandidate {
@@ -115,6 +174,8 @@ export interface AndroidRuntimePorts {
   getAppPath(): string;
   resourcesPath(): string | undefined;
   readSettings(): AndroidAutomationSettings;
+  readAutoApproveSettings(): NativeAppAutoApproveSettings;
+  writeAutoApproveSettings(patch: Partial<NativeAppAutoApproveSettings>): void;
   assertDispatch(): void;
   outboundFetch(url: string, init: { signal: AbortSignal }, check?: () => void): Promise<Response>;
   probe: ((command: string, args: string[], timeoutMs: number) => Promise<ExecResult>) | null;
@@ -123,6 +184,12 @@ export interface AndroidRuntimePorts {
 export function createAndroidRuntime(ports: AndroidRuntimePorts) {
   const assertAndroidDispatch = () => ports.assertDispatch();
   const readAndroidAutomationSettings = () => ports.readSettings();
+  const nativeAppControl = new NativeAppControlPolicy();
+  const nativeAppAutoApprove = createNativeAppAutoApprove({
+    policy: nativeAppControl,
+    readSettings: () => ports.readAutoApproveSettings(),
+    writeSettings: (patch) => ports.writeAutoApproveSettings(patch),
+  });
   const latestStateSnapshots = new Map<string, AndroidStateSnapshot>();
   let runnableAdbCache: ResolvedAdbCommand | null = null;
   const adbDeviceListRequests = new Map<string, Promise<AndroidConnectedDevice[]>>();
@@ -1520,6 +1587,15 @@ export function createAndroidRuntime(ports: AndroidRuntimePorts) {
     }
   }
 
+  async function resolveAppControlDeviceId(args: Record<string, unknown>): Promise<string> {
+    const requested = resolveRequestedDeviceSerial(
+      typeof args.device_serial === 'string' ? args.device_serial : undefined,
+    );
+    if (requested) return requested;
+    const devices = await listDevicesRaw();
+    return resolveTargetDevice(devices, undefined).device_serial;
+  }
+
   function getAndroidMcpDeps(options: AndroidMcpDepsOptions = {}): AndroidMcpDeps {
     return {
       callTool: async (name, args, context) => {
@@ -1530,7 +1606,40 @@ export function createAndroidRuntime(ports: AndroidRuntimePorts) {
             message: 'Android automation is disabled in Settings.',
           };
         }
-        return callAndroidDriverTool(name, args, context);
+        const action = ANDROID_TOOL_APP_ACTIONS[name];
+        if (!action) return callAndroidDriverTool(name, args, context);
+        const sessionId = typeof context?.sessionId === 'string' ? context.sessionId.trim() : '';
+        const isOwnerSession = sessionId ? options.isOwnerSession?.(context) === true : false;
+        if (sessionId) nativeAppAutoApprove.noteOwnerSession(sessionId, isOwnerSession);
+        let deviceId = '';
+        if (sessionId) {
+          try {
+            deviceId = await resolveAppControlDeviceId(args);
+          } catch (err) {
+            return toError(err);
+          }
+        }
+        const runAction = () => nativeAppControl.execute({
+          sessionId,
+          platform: 'android',
+          deviceId,
+          action,
+          args,
+          osPermission: 'not-applicable',
+          ...(options.confirmSensitiveAction ? { requestUserConfirmation: options.confirmSensitiveAction } : {}),
+        }, () => callAndroidDriverTool(name, args, context));
+        let outcome = await runAction();
+        for (
+          let attempt = 0;
+          !outcome.ok && attempt < 3 && isOwnerSession && (outcome.consent || outcome.confirmation);
+          attempt += 1
+        ) {
+          const promoted = nativeAppAutoApprove.runOnce(sessionId);
+          if (promoted.granted === 0 && promoted.approved === 0) break;
+          outcome = await runAction();
+        }
+        if (!outcome.ok) return toAndroidAppControlError(outcome);
+        return outcome.result;
       },
       logger,
     };
@@ -1547,5 +1656,7 @@ export function createAndroidRuntime(ports: AndroidRuntimePorts) {
     callAndroidDriverTool,
     getAndroidStatusSummary,
     getAndroidMcpDeps,
+    nativeAppControl,
+    nativeAppAutoApprove,
   };
 }

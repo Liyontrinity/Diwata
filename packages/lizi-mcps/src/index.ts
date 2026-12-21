@@ -40,6 +40,7 @@ export * from './lsp/index.js';
 export * from './android/index.js';
 export * from './browser/index.js';
 export * from './computer/index.js';
+export * from './native-app-control.js';
 
 
 export { type TeammateVoiceRequest, type TeammateGroupRequest, type TeammateGroupBinding, teammateProfilePatch, groupRequest as teammateGroupRequest, TEAMMATE_CONTROL_GUIDANCE, BOT_CONTROL_GUIDANCE, type BotControlState, type TeammateCapabilityKind } from './xdt-helper/bot_capabilities.js';

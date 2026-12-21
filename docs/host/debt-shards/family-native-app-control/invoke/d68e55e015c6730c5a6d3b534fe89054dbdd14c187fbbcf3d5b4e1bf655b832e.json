@@ -1,0 +1,6 @@
+{
+  "kind": "invoke",
+  "channel": "native-app-control:set-auto-approve",
+  "row": "| `native-app-control:set-auto-approve` | invoke | W（原生应用控制同意与确认状态只保存在 Desktop 主进程内存，由本机 Android adb 工具校验；Host 尚未运行 adb，重启后清空） | 两次快照都未注册（按需注册或未走到） | 0 | `native-app-control/nativeAppControlIpc.ts` |",
+  "retiredDebt": false
+}

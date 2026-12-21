@@ -681,6 +681,11 @@ export const ANDROID_MCP_ERROR_CODES = [
   'SCREENSHOT_FAILED',
   'INVALID_NODE',
   'ANDROID_DRIVER_ERROR',
+  'APP_CONTROL_UNSUPPORTED',
+  'APP_CONTROL_SESSION_REQUIRED',
+  'APP_CONTROL_OS_PERMISSION_REQUIRED',
+  'APP_CONTROL_CONSENT_REQUIRED',
+  'APP_CONTROL_CONFIRMATION_REQUIRED',
 ] as const;
 
 export type AndroidMcpErrorCode = (typeof ANDROID_MCP_ERROR_CODES)[number];
@@ -786,6 +791,7 @@ export interface AndroidDeviceStateResult {
 
 export interface AndroidMcpCallContext {
   sessionId?: string;
+  sessionInstanceId?: string;
   agentKind?: string;
 }
 

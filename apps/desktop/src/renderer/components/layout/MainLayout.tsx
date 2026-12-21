@@ -199,6 +199,7 @@ import { readRemoteBots } from '@/features/bots/useRemoteBots';
 import { useSessionEntryLocationCommits } from '@/features/bots/useSessionEntryLocationCommits';
 import { islandEntryRouteState, requestIslandEntryAlertDisposal } from '@/features/bots/islandEntryAlert';
 import { requestProviderShareJoin } from '@/features/provider-share/joinIntent';
+import { NativeAppControlHost } from '@/components/native-app-control/NativeAppControlHost';
 import { ProviderShareGlobalHost } from '@/features/provider-share/ProviderShareGlobalHost';
 import { RelayShareGlobalHost } from '@/features/relay-share/RelayShareGlobalHost';
 import { applyScreenshotComposeRequest } from '@/features/region-screenshot/screenshotTaskHandoff';
@@ -2312,6 +2313,7 @@ export function MainLayout() {
                       )}
                     </div>
                   )}
+                  <NativeAppControlHost />
                   <RightSidebarHostProvider value={rightSidebarHostBridge}>
                     <FadeSwitcher key={contentFeatureKey}>
                       <Outlet context={outletContext} />

@@ -57,6 +57,8 @@ import { installTaskMoveHost } from './task-migration/moveHost.desktop';
 import { hostSetupPluginEnable } from './setup-migration/apply.js';
 import { registerSetupMigration, type RegisterSetupMigrationOptions } from './setup-migration/register';
 import { registerLoginItemIpc } from './login-item-ipc.js';
+import { startNativeAppAutoApproveScheduler } from './native-app-control/nativeAppAutoApprove.js';
+import { registerNativeAppControlIpc } from './native-app-control/nativeAppControlIpc.js';
 import { registerMenubarIpc } from './menubar/ipc.js';
 import { initMenubarDeviceIconPrefs } from './menubar/deviceIconsIpc.js';
 import { initMenubarService, stopMenubarService } from './menubar/service.js';
@@ -404,7 +406,7 @@ import {
   hasActiveRsbNativePopupSurfaces,
   registerRsbNativePopupSurfaceIpc,
 } from './rsb-browser-bridge/native-popup-surfaces.js';
-import { disposeAndroidAdb } from './mcp-integrations/android.js';
+import { disposeAndroidAdb, nativeAppAutoApprove } from './mcp-integrations/android.js';
 import { shutdownCodexEnvironment } from './mcp-integrations/codexEnvironment.desktop.js';
 import { countLiveBridgeMcpSessions } from './mcp-integrations/codexHttpBridge.desktop.js';
 import {
@@ -3893,6 +3895,8 @@ registerAppShortcutIpc();
 registerAppearanceSettingsIpc();
 registerAccessibilitySupportIpc();
 registerLoginItemIpc();
+registerNativeAppControlIpc();
+startNativeAppAutoApproveScheduler(nativeAppAutoApprove);
 registerMenubarIpc(async () => {
   if (process.platform === 'linux') {
     if (
