@@ -39,7 +39,6 @@ test('counts each evidence source only once', () => {
   assert.equal(assessment.independentSourceCount, 1);
 });
 
-
 test('retains contradictory observations from one source without counting it twice', () => {
   const assessment = assessClaim([
     evidence('same-sensor', 'supports'),
@@ -49,7 +48,35 @@ test('retains contradictory observations from one source without counting it twi
   assert.equal(assessment.verdict, 'I_DONT_KNOW');
 });
 
-test('rejects invalid evidence and policies', () => {
+test('normalizes source identifiers before counting independent sources', () => {
+  const assessment = assessClaim([
+    evidence('sensor-a', 'supports'),
+    evidence(' sensor-a ', 'supports'),
+  ]);
+  assert.equal(assessment.independentSourceCount, 1);
+});
+
+test('rejects malformed evidence records and unknown polarity values', () => {
+  assert.throws(
+    () => assessClaim([null] as unknown as ClaimEvidence[]),
+    /Each evidence item must be an object/,
+  );
+  assert.throws(
+    () => assessClaim([{ ...evidence('source', 'supports'), polarity: 'unknown' }] as unknown as ClaimEvidence[]),
+    /valid polarity/,
+  );
+  assert.throws(
+    () => assessClaim([{ ...evidence('source', 'supports'), sourceId: '   ' }]),
+    /source ID/,
+  );
+  assert.throws(
+    () => assessClaim(null as unknown as ClaimEvidence[]),
+    /Evidence must be an array/,
+  );
+});
+
+test('rejects invalid evidence values and policies', () => {
   assert.throws(() => assessClaim([evidence('bad', 'supports', 2)]), RangeError);
   assert.throws(() => assessClaim([], { decisiveShare: 0.5 }), RangeError);
+  assert.throws(() => assessClaim([], { minimumEvidenceStrength: Number.NaN }), RangeError);
 });
