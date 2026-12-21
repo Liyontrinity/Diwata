@@ -46,6 +46,10 @@ function validUnitInterval(value: number): boolean {
   return Number.isFinite(value) && value >= 0 && value <= 1;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 export function assessClaim(
   evidence: readonly ClaimEvidence[],
   policy: Partial<EpistemicPolicy> = {},
@@ -58,16 +62,30 @@ export function assessClaim(
     throw new RangeError('Invalid epistemic policy');
   }
 
+  if (!Array.isArray(evidence)) {
+    throw new TypeError('Evidence must be an array');
+  }
+
   const sources = new Map<string, { support: number; opposition: number }>();
   for (const item of evidence) {
-    if (!item.sourceId.trim() || !validUnitInterval(item.reliability) || !validUnitInterval(item.relevance)) {
-      throw new RangeError('Evidence requires a source ID and reliability/relevance in [0, 1]');
+    if (!isRecord(item)) {
+      throw new RangeError('Each evidence item must be an object');
     }
+    if (typeof item.sourceId !== 'string' || item.sourceId.trim().length === 0
+      || (item.polarity !== 'supports' && item.polarity !== 'contradicts')
+      || !validUnitInterval(item.reliability as number)
+      || !validUnitInterval(item.relevance as number)) {
+      throw new RangeError('Evidence requires a source ID, valid polarity, and reliability/relevance in [0, 1]');
+    }
+
+    // Normalize identifiers so whitespace cannot accidentally manufacture
+    // additional independent sources.
+    const sourceId = item.sourceId.trim();
     const contribution = item.reliability * item.relevance;
-    const current = sources.get(item.sourceId) ?? { support: 0, opposition: 0 };
+    const current = sources.get(sourceId) ?? { support: 0, opposition: 0 };
     if (item.polarity === 'supports') current.support = Math.min(1, current.support + contribution);
     else current.opposition = Math.min(1, current.opposition + contribution);
-    sources.set(item.sourceId, current);
+    sources.set(sourceId, current);
   }
 
   const independentSourceCount = sources.size;
