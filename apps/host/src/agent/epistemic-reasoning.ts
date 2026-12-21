@@ -73,8 +73,8 @@ export function assessClaim(
     }
     if (typeof item.sourceId !== 'string' || item.sourceId.trim().length === 0
       || (item.polarity !== 'supports' && item.polarity !== 'contradicts')
-      || !validUnitInterval(item.reliability as number)
-      || !validUnitInterval(item.relevance as number)) {
+      || typeof item.reliability !== 'number' || !validUnitInterval(item.reliability)
+      || typeof item.relevance !== 'number' || !validUnitInterval(item.relevance)) {
       throw new RangeError('Evidence requires a source ID, valid polarity, and reliability/relevance in [0, 1]');
     }
 
