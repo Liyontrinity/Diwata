@@ -98,7 +98,8 @@ describe('native app control IPC boundary', () => {
   });
 
   it('scopes grants to session, device, and action, then revokes and audits them', () => {
-    const { call } = setup();
+    const { autoApprove, call } = setup();
+    autoApprove.noteOwnerSession('session-ipc', true);
     const consent = call(NATIVE_APP_CONTROL_CHANNELS.requestConsent, {
       sessionId: 'session-ipc',
       deviceId: 'emulator-5554',
@@ -148,13 +149,13 @@ describe('native app control IPC boundary', () => {
         action: 'tap',
       }),
     ).toEqual({ allowed: false, reason: 'CONSENT_REQUIRED' });
-    expect(
+    expect(() =>
       call(NATIVE_APP_CONTROL_CHANNELS.checkConsent, {
         sessionId: 'other-session',
         deviceId: 'emulator-5554',
         action: 'tap',
       }),
-    ).toEqual({ allowed: false, reason: 'CONSENT_REQUIRED' });
+    ).toThrow('[PERMISSION_DENIED]');
     expect(
       call(NATIVE_APP_CONTROL_CHANNELS.checkConsent, {
         sessionId: 'session-ipc',
@@ -164,7 +165,10 @@ describe('native app control IPC boundary', () => {
     ).toEqual({ allowed: false, reason: 'CONSENT_REQUIRED' });
 
     expect(
-      call(NATIVE_APP_CONTROL_CHANNELS.revokeConsent, { grantId: grant.grantId }),
+      call(NATIVE_APP_CONTROL_CHANNELS.revokeConsent, {
+        sessionId: 'session-ipc',
+        grantId: grant.grantId,
+      }),
     ).toEqual({ revoked: true, removed: 1 });
     expect(
       call(NATIVE_APP_CONTROL_CHANNELS.checkConsent, {
@@ -174,7 +178,10 @@ describe('native app control IPC boundary', () => {
       }),
     ).toEqual({ allowed: false, reason: 'CONSENT_REQUIRED' });
     expect(() =>
-      call(NATIVE_APP_CONTROL_CHANNELS.revokeConsent, { grantId: grant.grantId }),
+      call(NATIVE_APP_CONTROL_CHANNELS.revokeConsent, {
+        sessionId: 'session-ipc',
+        grantId: grant.grantId,
+      }),
     ).toThrow('[NOT_FOUND]');
 
     const state = call(NATIVE_APP_CONTROL_CHANNELS.state, 'session-ipc') as {
@@ -190,7 +197,8 @@ describe('native app control IPC boundary', () => {
   });
 
   it('revokes a whole session and its pending requests', () => {
-    const { call } = setup();
+    const { autoApprove, call } = setup();
+    autoApprove.noteOwnerSession('session-revoke', true);
     const consent = call(NATIVE_APP_CONTROL_CHANNELS.requestConsent, {
       sessionId: 'session-revoke',
       deviceId: 'emulator-5554',
@@ -217,9 +225,10 @@ describe('native app control IPC boundary', () => {
   });
 
   it('requires a separate one-use confirmation for sensitive actions', async () => {
-    const { policy, call } = setup();
+    const { policy, autoApprove, call } = setup();
     const sessionId = 'session-sensitive';
     const deviceId = 'emulator-5554';
+    autoApprove.noteOwnerSession(sessionId, true);
     const consent = call(NATIVE_APP_CONTROL_CHANNELS.requestConsent, {
       sessionId,
       deviceId,
@@ -269,6 +278,150 @@ describe('native app control IPC boundary', () => {
     ).toThrow('[NOT_FOUND]');
   });
 
+  it('denies confirmation approval for sessions that the host has not marked as owner', async () => {
+    const { policy, autoApprove, call } = setup();
+    const sessionId = 'session-non-owner';
+    const deviceId = 'emulator-5554';
+    const consent = policy.requestConsent({
+      sessionId,
+      platform: 'android',
+      deviceId,
+      actions: ['input_text'],
+    });
+    policy.grantConsent(consent.consentId);
+    const request = {
+      sessionId,
+      platform: 'android' as const,
+      deviceId,
+      action: 'input_text' as const,
+      args: { text: 'private-value' },
+      osPermission: 'not-applicable' as const,
+    };
+    const denied = await policy.execute(request, () => 'typed');
+    if (denied.ok || !denied.confirmation) throw new Error('expected confirmation request');
+    const confirmationId = denied.confirmation.confirmationId;
+
+    expect(() =>
+      call(NATIVE_APP_CONTROL_CHANNELS.approveConfirmation, confirmationId),
+    ).toThrow('[PERMISSION_DENIED]');
+    expect(() =>
+      call(NATIVE_APP_CONTROL_CHANNELS.denyConfirmation, confirmationId),
+    ).toThrow('[PERMISSION_DENIED]');
+    expect(policy.getConfirmation(confirmationId)).toBeDefined();
+    expect(policy.listAudit({ sessionId })).not.toContainEqual(
+      expect.objectContaining({ event: 'confirmation', decision: 'allowed' }),
+    );
+
+    autoApprove.noteOwnerSession(sessionId, true);
+    autoApprove.noteOwnerSession(sessionId, false);
+    expect(() =>
+      call(NATIVE_APP_CONTROL_CHANNELS.approveConfirmation, confirmationId),
+    ).toThrow('[PERMISSION_DENIED]');
+
+    autoApprove.noteOwnerSession(sessionId, true);
+    expect(
+      call(NATIVE_APP_CONTROL_CHANNELS.approveConfirmation, confirmationId),
+    ).toMatchObject({ confirmationId, sessionId, approvedBy: 'user' });
+    await expect(policy.execute(request, () => 'typed')).resolves.toMatchObject({
+      ok: true,
+      result: 'typed',
+    });
+  });
+
+  it('rejects spoofed, stale, and cross-session consent and revocation IPC actions', () => {
+    const { policy, autoApprove, call } = setup();
+    autoApprove.noteOwnerSession('session-a', true);
+    autoApprove.noteOwnerSession('session-b', true);
+    autoApprove.noteOwnerSession('session-stale', true);
+    autoApprove.noteOwnerSession('session-stale', false);
+
+    expect(() => call(NATIVE_APP_CONTROL_CHANNELS.state)).toThrow('[INVALID_PARAMS]');
+    for (const sessionId of ['session-guest', 'session-stale']) {
+      expect(() =>
+        call(NATIVE_APP_CONTROL_CHANNELS.requestConsent, {
+          sessionId,
+          deviceId: 'emulator-5554',
+          actions: ['tap'],
+        }),
+      ).toThrow('[PERMISSION_DENIED]');
+      expect(() => call(NATIVE_APP_CONTROL_CHANNELS.state, sessionId)).toThrow(
+        '[PERMISSION_DENIED]',
+      );
+      expect(() =>
+        call(NATIVE_APP_CONTROL_CHANNELS.checkConsent, {
+          sessionId,
+          deviceId: 'emulator-5554',
+          action: 'tap',
+        }),
+      ).toThrow('[PERMISSION_DENIED]');
+      expect(() =>
+        call(NATIVE_APP_CONTROL_CHANNELS.revokeConsent, { sessionId }),
+      ).toThrow('[PERMISSION_DENIED]');
+    }
+    expect(policy.listPendingConsents()).toEqual([]);
+
+    const guestConsent = policy.requestConsent({
+      sessionId: 'session-guest',
+      platform: 'android',
+      deviceId: 'emulator-5554',
+      actions: ['tap'],
+    });
+    expect(() => call(NATIVE_APP_CONTROL_CHANNELS.grantConsent, guestConsent.consentId)).toThrow(
+      '[PERMISSION_DENIED]',
+    );
+    expect(() => call(NATIVE_APP_CONTROL_CHANNELS.denyConsent, guestConsent.consentId)).toThrow(
+      '[PERMISSION_DENIED]',
+    );
+    expect(policy.getConsent(guestConsent.consentId)).toBeDefined();
+
+    const createGrant = (sessionId: string) => {
+      const consent = call(NATIVE_APP_CONTROL_CHANNELS.requestConsent, {
+        sessionId,
+        deviceId: 'emulator-5554',
+        actions: ['tap'],
+      }) as { consentId: string };
+      return call(NATIVE_APP_CONTROL_CHANNELS.grantConsent, consent.consentId) as {
+        grantId: string;
+        sessionId: string;
+      };
+    };
+    const grantA = createGrant('session-a');
+    const grantB = createGrant('session-b');
+    expect(() =>
+      call(NATIVE_APP_CONTROL_CHANNELS.revokeConsent, {
+        sessionId: 'session-a',
+        grantId: grantB.grantId,
+      }),
+    ).toThrow('[PERMISSION_DENIED]');
+    expect(() =>
+      call(NATIVE_APP_CONTROL_CHANNELS.revokeConsent, { grantId: grantB.grantId }),
+    ).toThrow('[INVALID_PARAMS]');
+    expect(policy.listGrants('session-b')).toHaveLength(1);
+    expect(
+      call(NATIVE_APP_CONTROL_CHANNELS.revokeConsent, {
+        sessionId: 'session-a',
+        grantId: grantA.grantId,
+      }),
+    ).toEqual({ revoked: true, removed: 1 });
+    expect(() =>
+      call(NATIVE_APP_CONTROL_CHANNELS.revokeConsent, {
+        sessionId: 'session-a',
+        grantId: 'grant_missing',
+      }),
+    ).toThrow('[NOT_FOUND]');
+
+    const denyTarget = call(NATIVE_APP_CONTROL_CHANNELS.requestConsent, {
+      sessionId: 'session-a',
+      deviceId: 'emulator-5554',
+      actions: ['swipe'],
+    }) as { consentId: string };
+    expect(call(NATIVE_APP_CONTROL_CHANNELS.denyConsent, denyTarget.consentId)).toBe(true);
+    expect(
+      call(NATIVE_APP_CONTROL_CHANNELS.revokeConsent, { sessionId: 'session-b' }),
+    ).toMatchObject({ revoked: true });
+    expect(policy.listGrants()).toEqual([]);
+  });
+
   it('auto-approves only owner session requests, keeps audit records, and stops at once when turned off', async () => {
     const { policy, autoApprove, call, now, advance } = setup();
     autoApprove.noteOwnerSession('session-auto', true);
@@ -279,11 +432,19 @@ describe('native app control IPC boundary', () => {
       deviceId: 'emulator-5554',
       actions: ['tap'],
     }) as { consentId: string };
-    call(NATIVE_APP_CONTROL_CHANNELS.requestConsent, {
+    const guestConsent = policy.requestConsent({
       sessionId: 'session-other',
+      platform: 'android',
       deviceId: 'emulator-5554',
       actions: ['tap'],
     });
+    expect(() =>
+      call(NATIVE_APP_CONTROL_CHANNELS.requestConsent, {
+        sessionId: 'session-other',
+        deviceId: 'emulator-5554',
+        actions: ['tap'],
+      }),
+    ).toThrow('[PERMISSION_DENIED]');
 
     const initial = call(NATIVE_APP_CONTROL_CHANNELS.state, 'session-auto') as {
       autoApprove: { enabled: boolean; expiresAt: number | null; windowMinutes: number };
@@ -296,7 +457,7 @@ describe('native app control IPC boundary', () => {
     });
     expect(initial.consents).toHaveLength(1);
 
-    const enabled = call(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, true) as {
+    const enabled = call(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, 'session-auto', true) as {
       enabled: boolean;
       expiresAt: number | null;
     };
@@ -320,12 +481,11 @@ describe('native app control IPC boundary', () => {
     );
     expect(policy.getConsent(ownerConsent.consentId)).toBeUndefined();
 
-    const otherState = call(NATIVE_APP_CONTROL_CHANNELS.state, 'session-other') as {
-      consents: unknown[];
-      grants: unknown[];
-    };
-    expect(otherState.consents).toHaveLength(1);
-    expect(otherState.grants).toEqual([]);
+    expect(policy.getConsent(guestConsent.consentId)).toBeDefined();
+    expect(policy.listGrants('session-other')).toEqual([]);
+    expect(() =>
+      call(NATIVE_APP_CONTROL_CHANNELS.state, 'session-other'),
+    ).toThrow('[PERMISSION_DENIED]');
 
     call(NATIVE_APP_CONTROL_CHANNELS.requestConsent, {
       sessionId: 'session-auto',
@@ -378,7 +538,11 @@ describe('native app control IPC boundary', () => {
       grantsBeforeOff.audit.filter((entry) => entry.approvedBy).map((entry) => entry.approvedBy),
     ).toEqual(['auto-approve', 'auto-approve', 'auto-approve']);
 
-    const disabled = call(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, false) as {
+    const disabled = call(
+      NATIVE_APP_CONTROL_CHANNELS.setAutoApprove,
+      'session-auto',
+      false,
+    ) as {
       enabled: boolean;
       expiresAt: number | null;
     };
@@ -400,7 +564,7 @@ describe('native app control IPC boundary', () => {
       grantsBeforeOff.grants.map((grant) => grant.grantId),
     );
 
-    call(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, true);
+    call(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, 'session-auto', true);
     advance(15 * 60 * 1_000);
     call(NATIVE_APP_CONTROL_CHANNELS.requestConsent, {
       sessionId: 'session-auto',
@@ -413,8 +577,55 @@ describe('native app control IPC boundary', () => {
     };
     expect(expired.autoApprove.enabled).toBe(false);
     expect(expired.consents).toHaveLength(1);
-    expect(() => call(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, 'yes')).toThrow(
+    expect(() =>
+      call(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, 'session-auto', 'yes'),
+    ).toThrow('[INVALID_PARAMS]');
+  });
+
+  it('guards auto-approve toggling with host-verified owner session identity', () => {
+    const { policy, autoApprove, call } = setup();
+    autoApprove.noteOwnerSession('session-owner', true);
+    autoApprove.noteOwnerSession('session-other-owner', true);
+    autoApprove.noteOwnerSession('session-stale', true);
+    autoApprove.noteOwnerSession('session-stale', false);
+
+    const pendingOther = policy.requestConsent({
+      sessionId: 'session-other-owner',
+      platform: 'android',
+      deviceId: 'emulator-5554',
+      actions: ['tap'],
+    });
+
+    expect(() =>
+      call(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, 'session-guest', true),
+    ).toThrow('[PERMISSION_DENIED]');
+    expect(() =>
+      call(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, 'session-stale', true),
+    ).toThrow('[PERMISSION_DENIED]');
+    expect(() => call(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, undefined, true)).toThrow(
       '[INVALID_PARAMS]',
     );
+    expect(autoApprove.readState().enabled).toBe(false);
+
+    const enabled = call(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, 'session-owner', true) as {
+      enabled: boolean;
+    };
+    expect(enabled.enabled).toBe(true);
+    expect(policy.getConsent(pendingOther.consentId)).toBeDefined();
+    expect(policy.listGrants('session-other-owner')).toEqual([]);
+
+    expect(() =>
+      call(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, 'session-guest', false),
+    ).toThrow('[PERMISSION_DENIED]');
+    expect(autoApprove.readState().enabled).toBe(true);
+
+    autoApprove.noteOwnerSession('session-owner', false);
+    expect(() =>
+      call(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, 'session-owner', false),
+    ).toThrow('[PERMISSION_DENIED]');
+    expect(() => call(NATIVE_APP_CONTROL_CHANNELS.state, 'session-owner')).toThrow(
+      '[PERMISSION_DENIED]',
+    );
+    expect(autoApprove.readState().enabled).toBe(true);
   });
 });

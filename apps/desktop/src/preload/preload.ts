@@ -1254,9 +1254,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     denyConfirmation: (confirmationId: string): Promise<boolean> =>
       ipcRenderer.invoke(NATIVE_APP_CONTROL_CHANNELS.denyConfirmation, confirmationId),
     setAutoApprove: (
+      sessionId: string,
       enabled: boolean,
     ): Promise<import('../shared/nativeAppControl').NativeAppControlAutoApproveState> =>
-      ipcRenderer.invoke(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, enabled),
+      ipcRenderer.invoke(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, sessionId, enabled),
   } satisfies NativeAppControlApi,
   orcaSavedTeams: {
     get: (owner: OrcaSavedTeamsOwner): Promise<OrcaSavedTeamsReadResult> =>

@@ -212,6 +212,16 @@ describe('native app control auto-approve', () => {
     expect(harness.policy.listGrants('session-owner')).toEqual([]);
   });
 
+  it('denies unknown sessions and clears owner status when the host session closes', () => {
+    const harness = createHarness();
+    expect(harness.controller.isOwnerSession('session-owner')).toBe(false);
+    expect(harness.controller.isOwnerSession('session-missing')).toBe(false);
+    harness.controller.noteOwnerSession('session-owner', true);
+    expect(harness.controller.isOwnerSession('session-owner')).toBe(true);
+    harness.controller.noteOwnerSession('session-owner', false);
+    expect(harness.controller.isOwnerSession('session-owner')).toBe(false);
+  });
+
   it('treats a session that is no longer owned as not eligible', () => {
     const harness = createHarness();
     harness.controller.noteOwnerSession('session-owner', true);

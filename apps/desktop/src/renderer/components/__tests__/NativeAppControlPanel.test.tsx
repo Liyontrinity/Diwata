@@ -192,7 +192,12 @@ describe('NativeAppControlPanel', () => {
       ).toBe(false),
     );
     fireEvent.click(screen.getByRole('button', { name: 'nativeAppControl.revoke' }));
-    await waitFor(() => expect(api.revokeGrant).toHaveBeenCalledWith({ grantId: 'grant_1' }));
+    await waitFor(() =>
+      expect(api.revokeGrant).toHaveBeenCalledWith({
+        sessionId: grant.sessionId,
+        grantId: 'grant_1',
+      }),
+    );
 
     await waitFor(() =>
       expect(
@@ -229,7 +234,7 @@ describe('NativeAppControlPanel', () => {
     expect(screen.getByText('nativeAppControl.autoApproveLabel')).toBeTruthy();
 
     fireEvent.click(toggle);
-    await waitFor(() => expect(api.setAutoApprove).toHaveBeenCalledWith(true));
+    await waitFor(() => expect(api.setAutoApprove).toHaveBeenCalledWith('session-1', true));
   });
 
   it('polls the active session state and stops polling on unmount', async () => {

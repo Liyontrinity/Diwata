@@ -147,7 +147,7 @@ export function NativeAppControlPanel({
     void runAction(
       'auto-approve',
       async () => {
-        await api.setAutoApprove(enabled);
+        await api.setAutoApprove(sessionId, enabled);
       },
       'nativeAppControl.autoApproveSaveFailed',
     );
@@ -366,7 +366,7 @@ export function NativeAppControlPanel({
           disabled={busy}
           onClick={() => {
             void runAction(`revoke:${grant.grantId}`, () =>
-              api.revokeGrant({ grantId: grant.grantId }),
+              api.revokeGrant({ sessionId: grant.sessionId, grantId: grant.grantId }),
             );
           }}
         >

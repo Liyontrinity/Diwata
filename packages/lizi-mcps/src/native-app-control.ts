@@ -589,6 +589,7 @@ export class NativeAppControlPolicy {
   private readonly pendingConfirmations = new Map<string, NativeAppConfirmationRequest>();
   private readonly approvals = new Map<string, NativeAppConfirmationApproval>();
   private readonly audits: NativeAppAuditRecord[] = [];
+  private readonly revokedAutoApproveScopes = new Set<string>();
 
   constructor(options: NativeAppControlPolicyOptions = {}) {
     this.now = options.now ?? (() => Date.now());
@@ -728,6 +729,11 @@ export class NativeAppControlPolicy {
     }
     const approvedBy = options.approvedBy ?? 'user';
     this.pendingConsents.delete(consentId);
+    if (approvedBy === 'user') {
+      this.revokedAutoApproveScopes.delete(
+        this.autoApproveScopeKey(consent.sessionId, consent.platform, consent.deviceId, consent.actions),
+      );
+    }
     const grantedAt = this.now();
     const expiresAt = Math.min(consent.expiresAt, grantedAt + this.grantTtlMs);
     const grant: NativeAppGrant = {
@@ -778,6 +784,9 @@ export class NativeAppControlPolicy {
     const grant = this.grants.get(grantId);
     if (!grant) return false;
     if (sessionId !== undefined && grant.sessionId !== sessionId) return false;
+    this.revokedAutoApproveScopes.add(
+      this.autoApproveScopeKey(grant.sessionId, grant.platform, grant.deviceId, grant.actions),
+    );
     this.grants.delete(grantId);
     this.clearSessionApprovals(grant.sessionId);
     this.recordAudit({
@@ -799,6 +808,9 @@ export class NativeAppControlPolicy {
     const removedGrants: NativeAppGrant[] = [];
     for (const [id, grant] of this.grants) {
       if (grant.sessionId !== normalized) continue;
+      this.revokedAutoApproveScopes.add(
+        this.autoApproveScopeKey(grant.sessionId, grant.platform, grant.deviceId, grant.actions),
+      );
       this.grants.delete(id);
       removedGrants.push(grant);
     }
@@ -928,6 +940,9 @@ export class NativeAppControlPolicy {
     let approved = 0;
     for (const consent of [...this.pendingConsents.values()]) {
       if (!input.isOwnerSession(consent.sessionId)) continue;
+      if (this.revokedAutoApproveScopes.has(
+        this.autoApproveScopeKey(consent.sessionId, consent.platform, consent.deviceId, consent.actions),
+      )) continue;
       try {
         this.grantConsent(consent.consentId, { approvedBy });
         granted += 1;
@@ -1320,10 +1335,24 @@ export class NativeAppControlPolicy {
     return removed;
   }
 
+  private autoApproveScopeKey(
+    sessionId: string,
+    platform: NativeAppPlatform,
+    deviceId: string,
+    actions: readonly NativeAppAction[],
+  ): string {
+    return `${sessionId}\u0000${platform}\u0000${deviceId}\u0000${[...actions].sort().join(',')}`;
+  }
+
   private pruneExpired(): void {
     const now = this.now();
     for (const [id, grant] of this.grants) {
-      if (grant.expiresAt <= now) this.grants.delete(id);
+      if (grant.expiresAt <= now) {
+        this.revokedAutoApproveScopes.add(
+          this.autoApproveScopeKey(grant.sessionId, grant.platform, grant.deviceId, grant.actions),
+        );
+        this.grants.delete(id);
+      }
     }
     for (const [id, consent] of this.pendingConsents) {
       if (consent.expiresAt <= now) this.pendingConsents.delete(id);

@@ -39,5 +39,6 @@ export function registerNativeAppControlIpc(
     handlers.approveConfirmation(confirmationId));
   handle(NATIVE_APP_CONTROL_CHANNELS.denyConfirmation, (confirmationId) =>
     handlers.denyConfirmation(confirmationId));
-  handle(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, (enabled) => handlers.setAutoApprove(enabled));
+  handle(NATIVE_APP_CONTROL_CHANNELS.setAutoApprove, (sessionId, enabled) =>
+    handlers.setAutoApprove(sessionId, enabled));
 }

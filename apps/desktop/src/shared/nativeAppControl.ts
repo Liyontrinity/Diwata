@@ -150,5 +150,5 @@ export interface NativeAppControlApi {
   checkConsent(input: NativeAppControlCheckInput): Promise<NativeAppControlCheckResult>;
   approveConfirmation(confirmationId: string): Promise<NativeAppControlConfirmationApproval>;
   denyConfirmation(confirmationId: string): Promise<boolean>;
-  setAutoApprove(enabled: boolean): Promise<NativeAppControlAutoApproveState>;
+  setAutoApprove(sessionId: string, enabled: boolean): Promise<NativeAppControlAutoApproveState>;
 }

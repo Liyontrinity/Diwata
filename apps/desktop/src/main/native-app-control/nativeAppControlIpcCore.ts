@@ -228,23 +228,29 @@ export function createNativeAppControlIpcHandlers(
   policy: NativeAppControlPolicy,
   autoApprove: NativeAppAutoApproveController,
 ) {
+  const assertOwnerSession = (sessionId: string, operation: string): void => {
+    if (!autoApprove.isOwnerSession(sessionId)) {
+      throwIpcError('PERMISSION_DENIED', `Only the owner session can ${operation}.`);
+    }
+  };
+
   return {
     state(rawSessionId?: unknown): NativeAppControlState {
-      const sessionId = readOptionalId(rawSessionId, 'sessionId');
+      const sessionId = readId(rawSessionId, 'sessionId');
+      assertOwnerSession(sessionId, 'read native app control state');
       autoApprove.runOnce(sessionId);
       return {
         consents: policy.listPendingConsents(sessionId).map(toConsentView),
         grants: policy.listGrants(sessionId).map(toGrantView),
         confirmations: policy.listPendingConfirmations(sessionId).map(toConfirmationView),
-        audit: policy
-          .listAudit({ ...(sessionId ? { sessionId } : {}), limit: IPC_MAX_AUDIT_ENTRIES })
-          .map(toAuditView),
-        autoApprove: autoApprove.readState(),
+        audit: policy.listAudit({ sessionId, limit: IPC_MAX_AUDIT_ENTRIES }).map(toAuditView),
+        autoApprove: autoApprove.readState(sessionId),
       };
     },
 
     requestConsent(raw: unknown): NativeAppControlConsent {
       const input = readConsentInput(raw);
+      assertOwnerSession(input.sessionId, 'request consent');
       try {
         return toConsentView(
           policy.requestConsent({
@@ -262,6 +268,11 @@ export function createNativeAppControlIpcHandlers(
 
     grantConsent(rawConsentId: unknown): NativeAppControlGrant {
       const consentId = readId(rawConsentId, 'consentId');
+      const consent = policy.getConsent(consentId);
+      if (!consent) {
+        throwIpcError('NOT_FOUND', 'Consent request is missing, expired, or already granted.');
+      }
+      assertOwnerSession(consent.sessionId, 'grant consent');
       try {
         return toGrantView(policy.grantConsent(consentId));
       } catch (err) {
@@ -271,6 +282,11 @@ export function createNativeAppControlIpcHandlers(
 
     denyConsent(rawConsentId: unknown): boolean {
       const consentId = readId(rawConsentId, 'consentId');
+      const consent = policy.getConsent(consentId);
+      if (!consent) {
+        throwIpcError('NOT_FOUND', 'Consent request is missing, expired, or already resolved.');
+      }
+      assertOwnerSession(consent.sessionId, 'deny consent');
       if (!policy.denyConsent(consentId)) {
         throwIpcError('NOT_FOUND', 'Consent request is missing, expired, or already resolved.');
       }
@@ -280,6 +296,17 @@ export function createNativeAppControlIpcHandlers(
     revokeConsent(raw: unknown): NativeAppControlRevokeResult {
       const input = readRevokeInput(raw);
       if (input.grantId) {
+        if (!input.sessionId) {
+          throwIpcError('INVALID_PARAMS', 'sessionId is required when revoking a grant');
+        }
+        assertOwnerSession(input.sessionId, 'revoke a grant');
+        const grant = policy.listGrants().find((entry) => entry.grantId === input.grantId);
+        if (!grant) {
+          throwIpcError('NOT_FOUND', 'Grant is missing, expired, or already revoked.');
+        }
+        if (grant.sessionId !== input.sessionId) {
+          throwIpcError('PERMISSION_DENIED', 'The grant belongs to another session.');
+        }
         const removed = policy.revokeGrant(input.grantId) ? 1 : 0;
         if (!removed) {
           throwIpcError('NOT_FOUND', 'Grant is missing, expired, or already revoked.');
@@ -289,12 +316,14 @@ export function createNativeAppControlIpcHandlers(
       if (!input.sessionId) {
         throwIpcError('INVALID_PARAMS', 'grantId or sessionId is required');
       }
+      assertOwnerSession(input.sessionId, 'revoke session grants');
       const removed = policy.revokeSession(input.sessionId);
       return { revoked: removed > 0, removed };
     },
 
     checkConsent(raw: unknown): NativeAppControlCheckResult {
       const input = readCheckInput(raw);
+      assertOwnerSession(input.sessionId, 'check consent');
       const capability = getNativeAppCapability('android', input.action);
       if (!capability || capability.support === 'unsupported') {
         return { allowed: false, reason: 'UNSUPPORTED_ACTION' };
@@ -312,9 +341,11 @@ export function createNativeAppControlIpcHandlers(
 
     approveConfirmation(rawConfirmationId: unknown): NativeAppControlConfirmationApproval {
       const confirmationId = readId(rawConfirmationId, 'confirmationId');
-      if (!policy.getConfirmation(confirmationId)) {
+      const request = policy.getConfirmation(confirmationId);
+      if (!request) {
         throwIpcError('NOT_FOUND', 'Confirmation request is missing, expired, or already resolved.');
       }
+      assertOwnerSession(request.sessionId, 'approve a confirmation request');
       try {
         return toConfirmationApprovalView(policy.approveConfirmation(confirmationId));
       } catch (err) {
@@ -324,17 +355,27 @@ export function createNativeAppControlIpcHandlers(
 
     denyConfirmation(rawConfirmationId: unknown): boolean {
       const confirmationId = readId(rawConfirmationId, 'confirmationId');
+      const request = policy.getConfirmation(confirmationId);
+      if (!request) {
+        throwIpcError('NOT_FOUND', 'Confirmation request is missing, expired, or already resolved.');
+      }
+      assertOwnerSession(request.sessionId, 'deny a confirmation request');
       if (!policy.denyConfirmation(confirmationId)) {
         throwIpcError('NOT_FOUND', 'Confirmation request is missing, expired, or already resolved.');
       }
       return true;
     },
 
-    setAutoApprove(rawEnabled: unknown): NativeAppControlAutoApproveState {
+    setAutoApprove(
+      rawSessionId: unknown,
+      rawEnabled: unknown,
+    ): NativeAppControlAutoApproveState {
+      const sessionId = readId(rawSessionId, 'sessionId');
+      assertOwnerSession(sessionId, 'change auto-approve');
       const enabled = requireBoolean(rawEnabled, 'enabled');
       try {
-        const state = autoApprove.setEnabled(enabled);
-        if (state.enabled) autoApprove.runOnce();
+        const state = autoApprove.setEnabled(enabled, sessionId);
+        if (state.enabled) autoApprove.runOnce(sessionId);
         return state;
       } catch (err) {
         rethrowPolicyError('setAutoApprove', err);
