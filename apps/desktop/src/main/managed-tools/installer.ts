@@ -8,6 +8,7 @@ import { createLogger } from '../logger.js';
 import { replaceFile } from '../utils/replaceFile.js';
 import type { ToolArtifact, ToolInstallProgress } from './types.js';
 import { extractToolArchive, MAX_ARCHIVE_BYTES } from './archive.js';
+import type { CheckpointStore } from '../checkpoint-resume/checkpointStore.js';
 
 import {
   installedTool,
@@ -31,6 +32,7 @@ export async function installTool(
   deps: {
     download?: (options: DownloadOptions) => Promise<unknown>;
     extract?: typeof extractToolArchive;
+    checkpointStore?: CheckpointStore;
   } = {},
 ): Promise<string> {
   const { root, artifact, signal, onProgress } = input;
@@ -46,6 +48,37 @@ export async function installTool(
   const target = path.join(parent, generation);
   const recordTemp = path.join(parent, `${generation}.json.tmp`);
   let promoted = false;
+  const checkpointTaskId = `install:${input.artifact.id}:${input.artifact.version}:${input.artifact.host}`;
+  const checkpointStore = deps.checkpointStore;
+  let checkpointId: string | null = null;
+  if (checkpointStore) {
+    try {
+      const record = await checkpointStore.saveCheckpoint({
+        taskId: checkpointTaskId,
+        executionId: generation,
+        currentState: 'started',
+        completedSteps: [],
+        pendingSteps: ['download', 'extract', 'validate', 'promote', 'publish'],
+        steps: [
+          { id: 'download', title: 'download archive', status: 'pending' },
+          { id: 'extract', title: 'extract archive', status: 'pending' },
+          { id: 'validate', title: 'validate executable', status: 'pending' },
+          { id: 'promote', title: 'promote target', status: 'pending' },
+          { id: 'publish', title: 'publish record', status: 'pending' },
+        ],
+        requiredPermissions: [],
+        outstandingRisks: [],
+        retryCount: 0,
+        deadline: null,
+        recoveryInstructions: 'Resume install: re-download if needed, skip promoted/published side effects.',
+        idempotencyKeys: {},
+        sideEffects: {},
+      });
+      checkpointId = record.id;
+    } catch {
+      checkpointId = null;
+    }
+  }
   const reporter = createDownloadProgressReporter({
     initialPhase: 'downloading',
     throttleMs: 150,
@@ -82,6 +115,9 @@ export async function installTool(
     });
     signal.throwIfAborted();
     reporter.setPhase('installing');
+    if (checkpointStore && checkpointId) {
+      await checkpointStore.markStep(checkpointId, 'download', 'done').catch(() => undefined);
+    }
     await mkdir(payload);
     await (deps.extract ?? extractToolArchive)(
       path.join(staging, 'archive'),
@@ -89,23 +125,51 @@ export async function installTool(
       artifact,
       signal,
     );
+    if (checkpointStore && checkpointId) {
+      await checkpointStore.markStep(checkpointId, 'extract', 'done').catch(() => undefined);
+    }
     const executable = path.join(payload, ...artifact.executable.split('/'));
     if (!(await stat(executable)).isFile()) throw new Error('Tool executable missing');
     await chmod(executable, 0o755);
     if (!(await input.validate(executable)))
       throw new Error('Installed tool did not pass its version check');
+    if (checkpointStore && checkpointId) {
+      await checkpointStore.markStep(checkpointId, 'validate', 'done').catch(() => undefined);
+    }
     signal.throwIfAborted();
     input.assertWritable?.();
-    await rename(payload, target);
-    signal.throwIfAborted();
-    input.assertWritable?.();
-    await writeFile(recordTemp, JSON.stringify({ generation, sha256: artifact.sha256 }), {
-      flag: 'wx',
-    });
-    signal.throwIfAborted();
-    input.assertWritable?.();
-    await replaceFile(recordTemp, recordPath(root, artifact));
+    const promoteKey = 'promote-target';
+    if (checkpointStore && checkpointId && await checkpointStore.hasSideEffect(checkpointId, promoteKey)) {
+      // already promoted; skip duplicate side effect
+    } else {
+      await rename(payload, target);
+      if (checkpointStore && checkpointId) {
+        await checkpointStore.recordSideEffect(checkpointId, promoteKey).catch(() => undefined);
+      }
+    }
+    if (checkpointStore && checkpointId) {
+      await checkpointStore.markStep(checkpointId, 'promote', 'done').catch(() => undefined);
+    }
     promoted = true;
+    signal.throwIfAborted();
+    input.assertWritable?.();
+    const publishKey = 'publish-record';
+    if (checkpointStore && checkpointId && await checkpointStore.hasSideEffect(checkpointId, publishKey)) {
+      // already published; skip duplicate side effect
+    } else {
+      await writeFile(recordTemp, JSON.stringify({ generation, sha256: artifact.sha256 }), {
+        flag: 'wx',
+      }).catch(() => undefined);
+      signal.throwIfAborted();
+      input.assertWritable?.();
+      await replaceFile(recordTemp, recordPath(root, artifact));
+      if (checkpointStore && checkpointId) {
+        await checkpointStore.recordSideEffect(checkpointId, publishKey).catch(() => undefined);
+      }
+    }
+    if (checkpointStore && checkpointId) {
+      await checkpointStore.markStep(checkpointId, 'publish', 'done').catch(() => undefined);
+    }
     return path.join(target, ...artifact.executable.split('/'));
   } finally {
     for (const file of [staging, recordTemp, ...(!promoted ? [target] : [])]) {

@@ -12,7 +12,7 @@ Load assumed: one desktop user per machine, with occasional concurrent device-li
 
 Counts are modules/files, not runtime instances. File references are representative, not exhaustive.
 
-Total registered entries: 135 (5 model-facing, 6 agent/orchestration, 112 tools/integrations, 3 skills areas, 3 memory, 6 infrastructure).
+Total registered entries: 137 (5 model-facing, 6 agent/orchestration, 112 tools/integrations, 3 skills areas, 3 memory, 6 infrastructure, 2 checkpoint-resume).
 
 ### Models and inference
 
@@ -101,7 +101,7 @@ Count: ~6 infrastructure areas.
 
 ## Top five gaps (Part XVII priority order)
 
-1. (Priority 2 — execution/infrastructure reliability) No durable checkpoint/resume record for long tasks: interrupted maker/scheduler/unattended turns lose progress; only in-memory RecoveryCheckpoint exists. **Most damaging for low-RAM device.**
+1. (Priority 2 — execution/infrastructure reliability) Durable checkpoint/resume record for long tasks — PARTLY CLOSED. Checkpoint store with section 43 fields + idempotent side-effect ledger implemented in apps/desktop/src/main/checkpoint-resume/; routed through managed-tools installer and github setup. Remaining: plugin task and android platform-tools prep paths; deadline enforcement; env-change verification in real callers.
 2. (Priority 3 — monitoring/observability) No incident record store existed: failures were swallowed in android recovery, native app control, and memory reload with no persisted cause/prevention. Partially addressed by this slice (incident store + native app control routing); other paths still untracked.
 3. (Priority 1 — security/data-integrity) No permission registry covering all components; native app control grants are the only scoped permissions; broader component permissions untracked.
 4. (Priority 5 — tool/integration reliability) No systematic tool health checks (section 14) and no MCP registry file read at startup; integrations assumed healthy.
