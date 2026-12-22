@@ -32,6 +32,15 @@ export function createNativeAppAutoApprove(deps: {
   now?: () => number;
   windowMs?: number;
   isOwnerSession?: (sessionId: string) => boolean;
+  recordIncident?: (incident: {
+    severity: 'P0' | 'P1' | 'P2' | 'P3' | 'P4';
+    affectedComponents: string[];
+    evidence: string[];
+    rootCause: string;
+    mitigation: string;
+    permanentFix: string;
+    prevention: string;
+  }) => void | Promise<unknown>;
 }): NativeAppAutoApproveController {
   const now = deps.now ?? (() => Date.now());
   const windowMs = Math.max(1, deps.windowMs ?? NATIVE_APP_AUTO_APPROVE_WINDOW_MS);
@@ -89,6 +98,17 @@ export function createNativeAppAutoApprove(deps: {
       const owner = resolveOwnerForEnable(sessionId);
       if (owner === null) {
         log.warn('native app control auto-approve enable rejected: no trustworthy owner session', {});
+        if (deps.recordIncident) {
+          void Promise.resolve(deps.recordIncident({
+            severity: 'P2',
+            affectedComponents: ['native-app-control-auto-approve'],
+            evidence: ['enable requested without a trustworthy owner session'],
+            rootCause: 'no trustworthy owner session available',
+            mitigation: 'enable rejected; no grant changed',
+            permanentFix: 'require a verified owner session before enabling',
+            prevention: 'verify owner session identity before auto-approve',
+          })).catch(() => undefined);
+        }
         return readState();
       }
       autoApproveOwnerSessionId = owner;

@@ -27,11 +27,11 @@ import type {
   NativeAppExecutionResult,
 } from '@cindy/mcps';
 import type { AndroidAutomationSettings } from '../savedSettingsProjections.js';
-import {
-  createNativeAppAutoApprove,
+import { createNativeAppAutoApprove,
   type NativeAppAutoApproveController,
   type NativeAppAutoApproveSettings,
 } from '../native-app-control/nativeAppAutoApprove.js';
+import { createIncidentStore } from '../incident-management/incidentStore.js';
 import { createLogger } from '../logger.js';
 
 const logger = createLogger('mcp/cindy_android');
@@ -185,10 +185,14 @@ export function createAndroidRuntime(ports: AndroidRuntimePorts) {
   const assertAndroidDispatch = () => ports.assertDispatch();
   const readAndroidAutomationSettings = () => ports.readSettings();
   const nativeAppControl = new NativeAppControlPolicy();
+  const incidentStore = createIncidentStore({
+    filePath: path.join(ports.getPath('userData'), 'incident-records.json'),
+  });
   const nativeAppAutoApprove = createNativeAppAutoApprove({
     policy: nativeAppControl,
     readSettings: () => ports.readAutoApproveSettings(),
     writeSettings: (patch) => ports.writeAutoApproveSettings(patch),
+    recordIncident: (incident) => incidentStore.createIncident(incident),
   });
   const latestStateSnapshots = new Map<string, AndroidStateSnapshot>();
   let runnableAdbCache: ResolvedAdbCommand | null = null;
