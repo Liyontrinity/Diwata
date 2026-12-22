@@ -3,6 +3,8 @@ import path from 'node:path';
 
 import { isValidPluginStoragePart } from '../../shared/pluginIdentity.js';
 
+import { createDurableMemoryStore, type DurableMemoryStore } from '../memory-orchestration/durableMemoryStore.js';
+
 export const GHOST_KV_MAX_BYTES = 64 * 1024;
 
 interface GhostKvLogger {
@@ -78,8 +80,12 @@ export function createGhostKvStore(options: {
   log?: GhostKvLogger;
   validate?(instanceKey: string, value: Record<string, unknown>): boolean;
   onWrite?(instanceKey: string): void;
+  durableMemoryFilePath?: string;
 }): GhostKvStore {
   const { getRootDir, log } = options;
+  const durableStore: DurableMemoryStore | null = options.durableMemoryFilePath
+    ? createDurableMemoryStore({ filePath: options.durableMemoryFilePath })
+    : null;
 
   const fileFor = (instanceKey: string): string => {
     if (!isValidPluginStoragePart(instanceKey)) {
@@ -133,6 +139,13 @@ export function createGhostKvStore(options: {
       fs.writeFileSync(tmp, text, 'utf8');
       fs.renameSync(tmp, file);
       options.onWrite?.(instanceKey);
+      if (durableStore) {
+        void durableStore.writeMemory(`ghost-kv:${instanceKey}`, value, {
+          source: 'ghostKvStore',
+          recordedAt: new Date().toISOString(),
+          confidence: 1,
+        }).catch(() => {});
+      }
     },
 
     remove(instanceKey) {
