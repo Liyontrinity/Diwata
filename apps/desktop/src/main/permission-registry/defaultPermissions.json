@@ -1,0 +1,60 @@
+{
+  "components": {
+    "managed-tools-installer": {
+      "displayName": "Managed tools installer",
+      "allowed": ["read_local_files", "write_local_files", "run_shell", "network", "install_software", "change_machine"]
+    },
+    "github-star": {
+      "displayName": "GitHub star helper",
+      "allowed": ["network", "read_local_files"]
+    },
+    "windows-input-helper": {
+      "displayName": "Windows input helper builder",
+      "allowed": ["read_local_files", "write_local_files", "run_shell", "change_machine"]
+    },
+    "native-app-control-auto-approve": {
+      "displayName": "Native app control auto-approve",
+      "allowed": ["read_local_files", "write_local_files"]
+    },
+    "incident-management": {
+      "displayName": "Incident record store",
+      "allowed": ["read_local_files", "write_local_files"]
+    },
+    "checkpoint-resume": {
+      "displayName": "Checkpoint resume store",
+      "allowed": ["read_local_files", "write_local_files"]
+    },
+    "memory-orchestration": {
+      "displayName": "Durable memory store",
+      "allowed": ["read_local_files", "write_local_files", "use_model"]
+    },
+    "android-runtime": {
+      "displayName": "Android runtime",
+      "allowed": ["read_local_files", "write_local_files", "run_shell", "network", "change_machine"]
+    },
+    "model-access": {
+      "displayName": "Model access layer",
+      "allowed": ["network", "use_model", "read_local_files"]
+    },
+    "im-outbound": {
+      "displayName": "IM outbound message sender",
+      "allowed": ["network", "send_message"]
+    },
+    "finance-action": {
+      "displayName": "Finance action",
+      "allowed": ["spend_money", "network"]
+    },
+    "git-exec": {
+      "displayName": "Git exec",
+      "allowed": ["read_local_files", "write_local_files", "run_shell", "network"]
+    },
+    "binary-version-probe": {
+      "displayName": "Binary version probe",
+      "allowed": ["read_local_files", "run_shell"]
+    },
+    "outbound-fetch": {
+      "displayName": "Outbound fetch",
+      "allowed": ["network"]
+    }
+  }
+}

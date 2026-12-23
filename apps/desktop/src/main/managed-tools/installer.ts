@@ -9,6 +9,9 @@ import { replaceFile } from '../utils/replaceFile.js';
 import type { ToolArtifact, ToolInstallProgress } from './types.js';
 import { extractToolArchive, MAX_ARCHIVE_BYTES } from './archive.js';
 import type { CheckpointStore } from '../checkpoint-resume/checkpointStore.js';
+import type { PermissionRegistry } from '../permission-registry/permissionRegistry.js';
+import type { IncidentStore } from '../incident-management/incidentStore.js';
+import { enforcePermission } from '../permission-registry/permissionEnforcement.js';
 
 import {
   installedTool,
@@ -33,10 +36,22 @@ export async function installTool(
     download?: (options: DownloadOptions) => Promise<unknown>;
     extract?: typeof extractToolArchive;
     checkpointStore?: CheckpointStore;
+    permissionRegistry?: PermissionRegistry;
+    incidentStore?: IncidentStore;
+    componentId?: string;
   } = {},
 ): Promise<string> {
   const { root, artifact, signal, onProgress } = input;
   signal.throwIfAborted();
+  if (deps.permissionRegistry) {
+    await enforcePermission({
+      registry: deps.permissionRegistry,
+      componentId: deps.componentId ?? 'managed-tools-installer',
+      category: 'install_software',
+      action: `install ${artifact.id}@${artifact.version}`,
+      incidentStore: deps.incidentStore,
+    });
+  }
   const parent = path.join(root, 'tools', key(artifact));
   input.assertWritable?.();
   await mkdir(parent, { recursive: true });

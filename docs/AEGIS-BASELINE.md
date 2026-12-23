@@ -12,7 +12,7 @@ Load assumed: one desktop user per machine, with occasional concurrent device-li
 
 Counts are modules/files, not runtime instances. File references are representative, not exhaustive.
 
-Total registered entries: 137 (5 model-facing, 6 agent/orchestration, 112 tools/integrations, 3 skills areas, 3 memory, 6 infrastructure, 2 checkpoint-resume).
+Total registered entries: 139 (5 model-facing, 6 agent/orchestration, 112 tools/integrations, 3 skills areas, 3 memory, 6 infrastructure, 2 checkpoint-resume, 2 permission-registry).
 
 ### Models and inference
 
@@ -95,7 +95,7 @@ Count: ~6 infrastructure areas.
 - Session-scoped in-memory grants with expiry; per-action sensitive confirmation.
 - Audit redaction: `toolInputRedaction.ts`; native app control audit redacts sensitive args (verified in test: 'top-secret-value' not in audit).
 - Renderer never supplies trusted identity; main process derives identity (ownerSessions set, isCurrentLocalSessionInstance).
-- Permission registry: native app control grants; Android automation settings.
+- Permission registry: native app control grants; Android automation settings; new permission-registry module (9 tests pass) covering default-deny, corrupt/missing-safe load, gated categories, incident on denial.
 - Blocklist for revoked/expired auto-approve scopes (piece 5).
 - Gaps: no supply-chain SBOM generation; no vulnerability scanning automation; no permission registry file covering all components; secrets handling relies on OS keychain (not audited here).
 
@@ -103,7 +103,7 @@ Count: ~6 infrastructure areas.
 
 1. (Priority 2 — execution/infrastructure reliability) Durable checkpoint/resume record for long tasks — PARTLY CLOSED. Checkpoint store with section 43 fields + idempotent side-effect ledger implemented in apps/desktop/src/main/checkpoint-resume/; routed through managed-tools installer and github setup. Remaining: plugin task and android platform-tools prep paths; deadline enforcement; env-change verification in real callers.
 2. (Priority 3 — monitoring/observability) No incident record store existed: failures were swallowed in android recovery, native app control, and memory reload with no persisted cause/prevention. Partially addressed by this slice (incident store + native app control routing); other paths still untracked.
-3. (Priority 1 — security/data-integrity) No permission registry covering all components; native app control grants are the only scoped permissions; broader component permissions untracked.
+3. (Priority 1 — security/data-integrity) Permission registry covering components — PARTLY CLOSED. Registry (apps/desktop/src/main/permission-registry/) with 9 categories, default-deny for unknown components, corrupt/missing-safe load, and enforcement point (PermissionDeniedError + incident on denial) routing installer, github-star, and windows input helper. Gated money/message categories return needs-approval. Remaining: enumerate all 137 components with least-privilege permissions (currently a representative baseline set); route more side-effecting callers (shell exec, network, message send) through the enforcement point.
 4. (Priority 5 — tool/integration reliability) No systematic tool health checks (section 14) and no MCP registry file read at startup; integrations assumed healthy.
 5. (Priority 6 — memory/knowledge integrity) MakerMemoryStore and other in-memory caches not unified with durable store; no cross-process locking or provenance-aware search.
 

@@ -4,10 +4,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { app } from 'electron';
+import type { PermissionRegistry } from '../permission-registry/permissionRegistry.js';
+import { enforcePermission } from '../permission-registry/permissionEnforcement.js';
 
 const execFileAsync = promisify(execFile);
 
-export async function resolveWindowsInputHelper(kind: 'gamepad' | 'micro'): Promise<string> {
+export interface ResolveWindowsInputHelperOptions {
+  permissionRegistry?: PermissionRegistry;
+  incidentStore?: { createIncident: (input: any) => Promise<unknown> } | null;
+  componentId?: string;
+}
+
+export async function resolveWindowsInputHelper(
+  kind: 'gamepad' | 'micro',
+  options?: ResolveWindowsInputHelperOptions,
+): Promise<string> {
   const group = kind === 'gamepad' ? 'xbox-gamepad' : 'worklouder';
   const crate = `windows-${kind}-helper`;
   const name = `cindy-windows-${kind}-helper.exe`;
@@ -44,6 +55,15 @@ export async function resolveWindowsInputHelper(kind: 'gamepad' | 'micro'): Prom
   const userCargo = process.env.USERPROFILE
     ? path.join(process.env.USERPROFILE, '.cargo', 'bin', 'cargo.exe')
     : 'cargo';
+  if (options?.permissionRegistry) {
+    await enforcePermission({
+      registry: options.permissionRegistry,
+      componentId: options.componentId ?? 'windows-input-helper',
+      category: 'run_shell',
+      action: `build ${kind} helper`,
+      incidentStore: options.incidentStore,
+    });
+  }
   await execFileAsync(
     fs.existsSync(userCargo) ? userCargo : 'cargo',
     [
