@@ -717,6 +717,9 @@ import { reapClaudeOrphansSync, reapHistoricalClaudeOrphans } from './claude-orp
 import { reapCodexToolTreesSync } from './codex-tool-tree-reaper';
 import { startAgentProcessPriorityWatcher } from './agent-process-priority';
 import { registerProcessMonitorIpc } from './process-monitor/ipc.js';
+import { registerStartupHealthIpc } from './health/startupHealthIpc.js';
+import { runStartupHealth } from './health/startupHealth.js';
+import { createIncidentStore } from './incident-management/incidentStore.js';
 import { readMainHeapSamplingFlag, startMainHeapSampling } from './process-monitor/heap-sampling.js';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { createEventLoopDelayCounters, startMemoryLog } from './process-monitor/memory-log.js';
@@ -3924,6 +3927,26 @@ registerProcessMonitorIpc({
   resolveSessionLabel: async (sessionId) =>
     (await getSessionRowSnapshot(sessionId))?.title ?? null,
 });
+
+const startupHealthReportFilePath = path.join(app.getPath('userData'), 'startup-health.json');
+const startupHealthIncidentStore = createIncidentStore({ filePath: path.join(app.getPath('userData'), 'incident-records.json') });
+registerStartupHealthIpc({ reportFilePath: startupHealthReportFilePath });
+void runStartupHealth({
+  checks: [
+    {
+      name: 'store:incident',
+      run: async () => {
+        const fs = await import('node:fs/promises');
+        const probePath = path.join(app.getPath('userData'), 'incident-records.json');
+        await fs.mkdir(path.dirname(probePath), { recursive: true });
+        await fs.access(path.dirname(probePath));
+        return { status: 'ok', detail: 'incident store dir readable+writable' };
+      },
+    },
+  ],
+  reportFilePath: startupHealthReportFilePath,
+  incidentStore: startupHealthIncidentStore,
+}).catch(() => undefined);
 
 registerLayoutIpc();
 

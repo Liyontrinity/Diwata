@@ -257,6 +257,7 @@ import {
   type TerminateAgentProcessRequest,
   type TerminateAgentProcessResult,
 } from '../shared/processMonitor';
+import { STARTUP_HEALTH_LAST_REPORT_CHANNEL } from '../shared/startupHealth';
 import { MENUBAR_DEVICE_ICON_PREFS_CHANNEL } from '../shared/menubarDeviceIcons';
 import { RESOURCE_USAGE_WINDOW_OPEN_CHANNEL } from '../shared/resourceUsageWindow';
 import {
@@ -7047,6 +7048,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke(PROCESS_MONITOR_TERMINATE_CHANNEL, request),
     onSample: (cb: (sample: ProcessMonitorSample) => void) =>
       fanOutProcessMonitorSample(cb as IpcCallback),
+  },
+
+  startupHealth: {
+    getLastReport: (): Promise<unknown> => ipcRenderer.invoke(STARTUP_HEALTH_LAST_REPORT_CHANNEL),
   },
 
   rsbNativePopup: {
