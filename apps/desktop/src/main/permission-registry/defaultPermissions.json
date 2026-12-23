@@ -28,6 +28,10 @@
       "displayName": "Durable memory store",
       "allowed": ["read_local_files", "write_local_files", "use_model"]
     },
+    "memory-store": {
+      "displayName": "Unified memory store",
+      "allowed": ["read_local_files", "write_local_files"]
+    },
     "android-runtime": {
       "displayName": "Android runtime",
       "allowed": ["read_local_files", "write_local_files", "run_shell", "network", "change_machine"]

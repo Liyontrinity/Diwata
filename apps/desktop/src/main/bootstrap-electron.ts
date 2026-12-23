@@ -3943,6 +3943,19 @@ void runStartupHealth({
         return { status: 'ok', detail: 'incident store dir readable+writable' };
       },
     },
+    {
+      name: 'store:memory',
+      run: async () => {
+        const { createMemoryStore } = await import('./memory/memoryStore.js');
+        const memDir = path.join(app.getPath('userData'), 'memory');
+        const store = createMemoryStore({ dir: memDir });
+        const rec = await store.put({ kind: 'working', content: 'probe', tags: ['health'], source: 'startup-health' });
+        const got = await store.get(rec.id);
+        if (!got) throw new Error('memory store read probe failed');
+        await store.forget(rec.id);
+        return { status: 'ok', detail: `memory store readable+writable (${memDir})` };
+      },
+    },
   ],
   reportFilePath: startupHealthReportFilePath,
   incidentStore: startupHealthIncidentStore,
