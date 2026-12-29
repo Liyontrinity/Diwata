@@ -50,6 +50,7 @@ describe('maker:event hot path ordering', () => {
       productTurnWallClockTracker: { clear: cleared }, productTurnUsageTargetTracker: { clear: vi.fn() },
       claudeOutputLagTimingGuard: { clear: vi.fn() }, clearClaudeSessionBackgroundActivity: vi.fn(),
       clearSessionPersistState: vi.fn(), clearSubagentObservationRewindState: () => true,
+      nativeAppAutoApprove: { noteOwnerSession: vi.fn() },
       handleAgentIslandSessionClosedAfterCleanup: vi.fn(), log: { warn: vi.fn() },
       getToolResultRetention: () => ({ dropSession: dropRetained }),
     };
@@ -61,6 +62,10 @@ describe('maker:event hot path ordering', () => {
     expect(pendingSessionContextWindowBudgetReconciles.has('departing-task')).toBe(false);
     expect(deps.clearSessionPersistState).toHaveBeenCalledWith('departing-task');
     expect(deps.clearLocalCapacityTurnInFlight).toHaveBeenCalledWith('departing-task');
+    expect(deps.nativeAppAutoApprove.noteOwnerSession).toHaveBeenCalledWith(
+      'departing-task',
+      false,
+    );
     expect(dropRetained).toHaveBeenCalledWith('departing-task');
     expect(deps.handleAgentIslandSessionClosedAfterCleanup).toHaveBeenCalledWith('departing-task', 'process-closed');
   });

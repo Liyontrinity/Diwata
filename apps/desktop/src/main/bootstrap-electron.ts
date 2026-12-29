@@ -57,6 +57,8 @@ import { installTaskMoveHost } from './task-migration/moveHost.desktop';
 import { hostSetupPluginEnable } from './setup-migration/apply.js';
 import { registerSetupMigration, type RegisterSetupMigrationOptions } from './setup-migration/register';
 import { registerLoginItemIpc } from './login-item-ipc.js';
+import { startNativeAppAutoApproveScheduler } from './native-app-control/nativeAppAutoApprove.js';
+import { registerNativeAppControlIpc } from './native-app-control/nativeAppControlIpc.js';
 import { registerMenubarIpc } from './menubar/ipc.js';
 import { initMenubarDeviceIconPrefs } from './menubar/deviceIconsIpc.js';
 import { initMenubarService, stopMenubarService } from './menubar/service.js';
@@ -404,7 +406,7 @@ import {
   hasActiveRsbNativePopupSurfaces,
   registerRsbNativePopupSurfaceIpc,
 } from './rsb-browser-bridge/native-popup-surfaces.js';
-import { disposeAndroidAdb } from './mcp-integrations/android.js';
+import { disposeAndroidAdb, nativeAppAutoApprove } from './mcp-integrations/android.js';
 import { shutdownCodexEnvironment } from './mcp-integrations/codexEnvironment.desktop.js';
 import { countLiveBridgeMcpSessions } from './mcp-integrations/codexHttpBridge.desktop.js';
 import {
@@ -715,6 +717,9 @@ import { reapClaudeOrphansSync, reapHistoricalClaudeOrphans } from './claude-orp
 import { reapCodexToolTreesSync } from './codex-tool-tree-reaper';
 import { startAgentProcessPriorityWatcher } from './agent-process-priority';
 import { registerProcessMonitorIpc } from './process-monitor/ipc.js';
+import { registerStartupHealthIpc } from './health/startupHealthIpc.js';
+import { runStartupHealth } from './health/startupHealth.js';
+import { createIncidentStore } from './incident-management/incidentStore.js';
 import { readMainHeapSamplingFlag, startMainHeapSampling } from './process-monitor/heap-sampling.js';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { createEventLoopDelayCounters, startMemoryLog } from './process-monitor/memory-log.js';
@@ -3893,6 +3898,8 @@ registerAppShortcutIpc();
 registerAppearanceSettingsIpc();
 registerAccessibilitySupportIpc();
 registerLoginItemIpc();
+registerNativeAppControlIpc();
+startNativeAppAutoApproveScheduler(nativeAppAutoApprove);
 registerMenubarIpc(async () => {
   if (process.platform === 'linux') {
     if (
@@ -3920,6 +3927,39 @@ registerProcessMonitorIpc({
   resolveSessionLabel: async (sessionId) =>
     (await getSessionRowSnapshot(sessionId))?.title ?? null,
 });
+
+const startupHealthReportFilePath = path.join(app.getPath('userData'), 'startup-health.json');
+const startupHealthIncidentStore = createIncidentStore({ filePath: path.join(app.getPath('userData'), 'incident-records.json') });
+registerStartupHealthIpc({ reportFilePath: startupHealthReportFilePath });
+void runStartupHealth({
+  checks: [
+    {
+      name: 'store:incident',
+      run: async () => {
+        const fs = await import('node:fs/promises');
+        const probePath = path.join(app.getPath('userData'), 'incident-records.json');
+        await fs.mkdir(path.dirname(probePath), { recursive: true });
+        await fs.access(path.dirname(probePath));
+        return { status: 'ok', detail: 'incident store dir readable+writable' };
+      },
+    },
+    {
+      name: 'store:memory',
+      run: async () => {
+        const { createMemoryStore } = await import('./memory/memoryStore.js');
+        const memDir = path.join(app.getPath('userData'), 'memory');
+        const store = createMemoryStore({ dir: memDir });
+        const rec = await store.put({ kind: 'working', content: 'probe', tags: ['health'], source: 'startup-health' });
+        const got = await store.get(rec.id);
+        if (!got) throw new Error('memory store read probe failed');
+        await store.forget(rec.id);
+        return { status: 'ok', detail: `memory store readable+writable (${memDir})` };
+      },
+    },
+  ],
+  reportFilePath: startupHealthReportFilePath,
+  incidentStore: startupHealthIncidentStore,
+}).catch(() => undefined);
 
 registerLayoutIpc();
 

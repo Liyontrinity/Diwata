@@ -1,5 +1,6 @@
 import { createModelAccessRotate } from './rotateCore.js';
 import { createRealtimeVoiceGuides } from './realtimeVoiceGuides.js';
+import { createProviderGateway, createFetchProviderAdapter } from './providerGateway.js';
 import { cloudQuotaOwnerKey, noteQuotaCredentialStatus, setQuotaCredentialStatusReader } from './quotaCredentialState.js';
 import { createByokCache } from './byokCache.js';
 import { byokSnapshotSecretIo } from '../secrets/providerSecretStore.js';
@@ -160,13 +161,26 @@ let modelsSyncRerunQueued = false;
 let onXdCindyAutoModelsChanged: (() => void) | null = null;
 let authGeneration = 0;
 let lastAuthUserId: string | null = null;
+const realtimeVoiceGateway = createProviderGateway({ defaultTimeoutMs: 5_000 });
+const realtimeVoiceAdapter = createFetchProviderAdapter({
+  id: 'xd-realtime-voice-guides',
+  capabilities: ['model-discovery'],
+  fetch: (path, signal) => serverApiFetch(path, {
+    baseUrl: () => getClientEndpoint('modelAccessApiBaseUrl'),
+    cache: 'no-store', signal, timeoutMs: 5_000,
+  }),
+  pathFromInput: (input) => String((input.payload as { path?: unknown } | undefined)?.path ?? ''),
+});
 const realtimeVoiceGuides = createRealtimeVoiceGuides(
   () => lastAuthUserId && !isAppSessionBoundaryPending()
     ? { owner: activeOwnerScopeKey(), catalog: getXdGatewayModels() }
     : undefined,
-  (path, signal) => serverApiFetch(path, {
-    baseUrl: () => getClientEndpoint('modelAccessApiBaseUrl'),
-    cache: 'no-store', signal, timeoutMs: 5_000,
+  (path, signal) => realtimeVoiceGateway.invoke(realtimeVoiceAdapter,
+    { capability: 'model-discovery', payload: { path } },
+    { signal, timeoutMs: 5_000 },
+  ).then(result => {
+    if (!result.ok) throw new Error(result.error?.message ?? 'provider request failed');
+    return result.data;
   }),
 );
 export function loadGatewayRealtimeGuide(modelId: string, force = false) {

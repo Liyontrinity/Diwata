@@ -800,6 +800,12 @@ export function createDesktopMcpProviders(deps: DesktopMcpProvidersDeps): LiziMc
     android: getAndroidMcpDeps({
       isAndroidAutomationEnabled: (context) =>
         context?.agentKind === 'codex' || deps.pluginRegistry.isEnabled('android'),
+      isOwnerSession: (context) =>
+        Boolean(
+          context?.sessionId &&
+            context.sessionInstanceId &&
+            deps.isCurrentLocalSessionInstance?.(context.sessionId, context.sessionInstanceId),
+        ),
     }),
     browser: {
       ...getBrowserMcpDeps(),

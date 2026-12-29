@@ -56,6 +56,7 @@ import {
   clearAndroidStateSnapshotsForTest,
   disposeAndroidAdb,
   getAndroidMcpDeps,
+  nativeAppControl,
   prepareAndroidAdb,
   setAndroidAutomationSettingsReaderForTest,
   setAndroidPlatformToolsDownloadTimeoutForTest,
@@ -1347,5 +1348,41 @@ emulator-5554 device product:sdk_gphone64_arm64 model:Pixel_8 device:emu transpo
     });
     expect(isAndroidAutomationEnabled).toHaveBeenCalledWith({ agentKind: 'codex' });
     expect(spawnMock).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when an app control action has no trusted session id', async () => {
+    const deps = getAndroidMcpDeps();
+    await expect(deps.callTool('tap', { x: 1, y: 2 }, {})).resolves.toMatchObject({
+      ok: false,
+      errorCode: 'APP_CONTROL_SESSION_REQUIRED',
+      data: { native_app_control: { audit_id: expect.any(String) } },
+    });
+    expect(spawnMock).not.toHaveBeenCalled();
+  });
+
+  it('scopes consent to the resolved Android device serial instead of a placeholder', async () => {
+    setAndroidAutomationSettingsReaderForTest(() => ({
+      defaultDeviceSerial: 'emulator-5554',
+      adbPathOverride: null,
+    }));
+    const deps = getAndroidMcpDeps();
+    const sessionId = 'android-app-control-device-scope';
+    const denied = await deps.callTool('tap', { x: 1, y: 2 }, { sessionId });
+    expect(denied).toMatchObject({
+      ok: false,
+      errorCode: 'APP_CONTROL_CONSENT_REQUIRED',
+      data: {
+        native_app_control: {
+          consent: { actions: ['tap'], risks: expect.any(Array) },
+        },
+      },
+    });
+    expect(spawnMock).not.toHaveBeenCalled();
+    const consent = (denied as { data: { native_app_control: { consent: { consent_id: string } } } })
+      .data.native_app_control.consent;
+    expect(nativeAppControl.getConsent(consent.consent_id)).toMatchObject({
+      sessionId,
+      deviceId: 'emulator-5554',
+    });
   });
 });

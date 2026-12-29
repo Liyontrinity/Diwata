@@ -22,10 +22,12 @@ const CATEGORY_ENUM = ['android'] as const;
 function readCallContext(options: AndroidMcpServerOptions): AndroidMcpCallContext | undefined {
   const sessionContext = options.getSessionContext?.();
   const sessionId = sessionContext?.sessionId ?? options.sessionId;
+  const sessionInstanceId = sessionContext?.sessionInstanceId;
   const agentKind = sessionContext?.agentKind;
   return sessionId || agentKind
     ? {
         ...(sessionId ? { sessionId } : {}),
+        ...(sessionInstanceId ? { sessionInstanceId } : {}),
         ...(agentKind ? { agentKind } : {}),
       }
     : undefined;

@@ -98,6 +98,7 @@ import { captureMediaRefCompensationScope } from '../cindy-media/refCompensation
 import { removeRefById } from '../cindy-media/ledger.js';
 import { ghostToolDeclaresHandoff } from '../../shared/ghost.js';
 import { getCindyGhostsMcpDeps } from '../mcp-integrations/ghost.desktop.js';
+import { nativeAppAutoApprove } from '../mcp-integrations/android.js';
 import { pluginAppResult } from '../mcp-apps/pluginCards.js';
 import { restorePluginPageSession } from '../mcp-apps/pluginPageCall.js';
 import { getSchedulerIfInitialized, getScheduleStorageIfInitialized, resumeInterruptedScheduleRun } from '../scheduler-host/index.desktop.js';
@@ -8207,6 +8208,7 @@ function cleanupClosedSessionRuntime(session: WiredSession): void {
   clearClaudeSessionBackgroundActivity(session.id);
   clearSessionPersistState(session.id);
   discardLocalDeltaBroadcastForSession(session.id);
+  nativeAppAutoApprove.noteOwnerSession(session.id, false);
   const subagentRewindStateCleared = clearSubagentObservationRewindState(session.id);
   if (!subagentRewindStateCleared) {
     log.warn('session close deferred active Subagent Rewind cleanup', {

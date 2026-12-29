@@ -26,3 +26,7 @@ Cindy 是面向大众用户的开源 AI 助手，连接模型、工具与设备�
 - 源码与测试靠命名和测试自证，注释仅留机器/CI 指令。
 - 全仓禁「主人」「主仆」「仆人」及 `master`/`your owner`，直呼姓名或用 `user`/用户。
 - PR-first，每次提交须 DCO（`git commit -s`）。如实报告未验证项和既有失败，禁止以 skip 或弱化断言制造通过。
+
+## AEGIS
+
+Hard rule: run the AEGIS charter (docs/AEGIS-autonomous-ecosystem-charter.md) on every piece of work. Use every installed tool and skill that fits; never leave an installed capability idle.

@@ -10,6 +10,7 @@ import { configureManagedGhRoot, exposeInstalledManagedGh, exposeManagedGhOnPath
 import { checkGhBinary, createGithubSetup, type GithubDeviceFlowResult, type GithubSetup } from './githubSetup.js';
 import { ghArtifact, GH_VERSION } from './ghArtifact.js';
 import { installTool } from '../managed-tools/installer.js';
+import { createCheckpointStore } from '../checkpoint-resume/checkpointStore.js';
 import { getSharedGhCliTokenSource } from './ghCliTokenSource.js';
 import { githubConnection } from './githubConnection.js';
 import { readGhostSecret } from '../secrets/providerSecretStore.js';
@@ -138,6 +139,8 @@ export function registerGithubSetupIpc(invalidateStatuses: () => void): void {
       signal,
       onProgress: ({ status, download }) => update({ phase: status, percent: download.percent ?? undefined, download }),
       validate: (binary) => checkGhBinary(binary, GH_VERSION),
+    }, {
+      checkpointStore: createCheckpointStore({ filePath: path.join(root, 'checkpoint-records.json') }),
     });
     exposeManagedGhOnPath(root, binary);
     return binary;

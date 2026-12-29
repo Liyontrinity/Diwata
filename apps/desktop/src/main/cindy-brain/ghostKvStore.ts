@@ -1,7 +1,10 @@
+// DEPRECATED (AEGIS legacy): data migrates to the unified memory store (memory/memoryStore.ts). New writes should target the unified store; this module is retained for compatibility and migration.
 import fs from 'node:fs';
 import path from 'node:path';
 
 import { isValidPluginStoragePart } from '../../shared/pluginIdentity.js';
+
+import { createDurableMemoryStore, type DurableMemoryStore } from '../memory-orchestration/durableMemoryStore.js';
 
 export const GHOST_KV_MAX_BYTES = 64 * 1024;
 
@@ -78,8 +81,16 @@ export function createGhostKvStore(options: {
   log?: GhostKvLogger;
   validate?(instanceKey: string, value: Record<string, unknown>): boolean;
   onWrite?(instanceKey: string): void;
+  durableMemoryFilePath?: string;
+  memoryStore?: import('../memory/memoryStore.js').MemoryStore;
+  readOnly?: boolean;
 }): GhostKvStore {
   const { getRootDir, log } = options;
+  const durableStore: DurableMemoryStore | null = options.durableMemoryFilePath
+    ? createDurableMemoryStore({ filePath: options.durableMemoryFilePath })
+    : null;
+  const unifiedStore = options.memoryStore ?? null;
+  const readOnly = options.readOnly === true;
 
   const fileFor = (instanceKey: string): string => {
     if (!isValidPluginStoragePart(instanceKey)) {
@@ -125,6 +136,7 @@ export function createGhostKvStore(options: {
     },
 
     write(instanceKey, value) {
+      if (readOnly) throw new GhostKvError('INVALID_VALUE', 'legacy store is read-only');
       const file = fileFor(instanceKey);
       const text = serializeGhostKvValue(value);
       if (options.validate && !options.validate(instanceKey, value)) throw new GhostKvError('INVALID_VALUE', 'Invalid registered setting');
@@ -133,9 +145,30 @@ export function createGhostKvStore(options: {
       fs.writeFileSync(tmp, text, 'utf8');
       fs.renameSync(tmp, file);
       options.onWrite?.(instanceKey);
+      if (unifiedStore) {
+        void unifiedStore.put({
+          id: `ghost-kv:${instanceKey}`,
+          kind: 'semantic',
+          content: value,
+          tags: ['ghost-kv', instanceKey],
+          source: 'ghost-kv',
+          sourceId: instanceKey,
+          sourceType: 'unknown',
+          originalReference: file,
+          confidence: 0.5,
+          evidenceStatus: 'unverified',
+        }).catch(() => {});
+      } else if (durableStore) {
+        void durableStore.writeMemory(`ghost-kv:${instanceKey}`, value, {
+          source: 'ghostKvStore',
+          recordedAt: new Date().toISOString(),
+          confidence: 1,
+        }).catch(() => {});
+      }
     },
 
     remove(instanceKey) {
+      if (readOnly) throw new GhostKvError('INVALID_VALUE', 'legacy store is read-only');
       let file: string;
       try {
         file = fileFor(instanceKey);
@@ -143,6 +176,9 @@ export function createGhostKvStore(options: {
         return;
       }
       fs.rmSync(file, { force: true });
+      if (unifiedStore) {
+        void unifiedStore.forget(`ghost-kv:${instanceKey}`).catch(() => {});
+      }
     },
   };
 }
