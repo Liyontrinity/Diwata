@@ -513,22 +513,35 @@ export interface MigrateLegacyMemoryOptions {
   legacyFilePath: string;
   store: MemoryStore;
   now?: () => number;
+  backupPath?: string;
 }
 
-export async function migrateLegacyMemory(options: MigrateLegacyMemoryOptions): Promise<{ migrated: number }> {
+export interface MigrateLegacyMemoryResult {
+  migrated: number;
+  backedUp: boolean;
+  backupPath: string;
+  ids: string[];
+}
+
+export async function migrateLegacyMemory(
+  options: MigrateLegacyMemoryOptions,
+): Promise<MigrateLegacyMemoryResult> {
   const { legacyFilePath, store } = options;
+  const backupPath = options.backupPath ?? `${legacyFilePath}.backup`;
+  const migratedIds: string[] = [];
+  let backedUp = false;
+
   // already migrated?
   try {
     await fs.access(legacyFilePath);
   } catch {
-    // file missing (possibly already migrated)
-    return { migrated: 0 };
+    return { migrated: 0, backedUp: false, backupPath, ids: [] };
   }
   let text: string;
   try {
     text = await fs.readFile(legacyFilePath, 'utf8');
   } catch {
-    return { migrated: 0 };
+    return { migrated: 0, backedUp: false, backupPath, ids: [] };
   }
   let parsed: unknown;
   try {
@@ -536,13 +549,26 @@ export async function migrateLegacyMemory(options: MigrateLegacyMemoryOptions): 
   } catch {
     // corrupt legacy file: quarantine and skip
     await quarantine(legacyFilePath);
-    return { migrated: 0 };
+    return { migrated: 0, backedUp: false, backupPath, ids: [] };
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     await quarantine(legacyFilePath);
-    return { migrated: 0 };
+    return { migrated: 0, backedUp: false, backupPath, ids: [] };
   }
   const obj = parsed as Record<string, unknown>;
+
+  // Backup before writing (once).
+  try {
+    await fs.access(backupPath);
+  } catch {
+    try {
+      await fs.copyFile(legacyFilePath, backupPath);
+      backedUp = true;
+    } catch {
+      // ignore
+    }
+  }
+
   const rawMemories = obj.memories;
   let migrated = 0;
   if (rawMemories && typeof rawMemories === 'object' && !Array.isArray(rawMemories)) {
@@ -550,29 +576,225 @@ export async function migrateLegacyMemory(options: MigrateLegacyMemoryOptions): 
       const m = val as Record<string, unknown>;
       if (!m || typeof m !== 'object') continue;
       const provenance = (m.provenance && typeof m.provenance === 'object' ? m.provenance : {}) as Record<string, unknown>;
-      const record = await store.put({
+      const source = typeof provenance.source === 'string' ? provenance.source : 'legacy';
+      const confidence =
+        typeof provenance.confidence === 'number' && Number.isFinite(provenance.confidence)
+          ? provenance.confidence
+          : 0.5;
+      const recordedAt =
+        typeof provenance.recordedAt === 'string' ? provenance.recordedAt : new Date().toISOString();
+      await store.put({
         id: key,
         kind: 'semantic',
         content: m.value,
-        tags: typeof provenance.source === 'string' ? [provenance.source] : [],
-        source: typeof provenance.source === 'string' ? provenance.source : 'legacy',
+        tags: [source],
+        source,
+        sourceId: source,
+        sourceType: 'unknown',
+        originalReference: null,
+        confidence,
+        evidenceStatus: 'unverified',
         expiresAt: null,
       });
-      // preserve createdAt if available
-      if (typeof m.updatedAt === 'string') {
-        // re-put not needed; direct mutation not exposed; accept updatedAt=now
-      }
       migrated += 1;
-      void record;
+      migratedIds.push(key);
     }
   }
+
+  // Migrate audit trail entries as separate records.
+  const rawAudit = obj.audit;
+  if (rawAudit && typeof rawAudit === 'object' && !Array.isArray(rawAudit)) {
+    for (const [key, val] of Object.entries(rawAudit as Record<string, unknown>)) {
+      if (!Array.isArray(val)) continue;
+      for (let i = 0; i < val.length; i++) {
+        const e = val[i] as Record<string, unknown>;
+        if (!e || typeof e !== 'object') continue;
+        const auditId = `${key}:audit:${i}`;
+        await store.put({
+          id: auditId,
+          kind: 'semantic',
+          content: { type: 'audit', memoryId: key, entry: e },
+          tags: ['audit', key],
+          source: 'legacy',
+          sourceType: 'unknown',
+          confidence: 0.5,
+          evidenceStatus: 'unverified',
+        });
+        migratedIds.push(auditId);
+      }
+    }
+  }
+
+  // Migrate task plans.
+  const rawPlans = obj.plans;
+  if (rawPlans && typeof rawPlans === 'object' && !Array.isArray(rawPlans)) {
+    for (const [key, val] of Object.entries(rawPlans as Record<string, unknown>)) {
+      const p = val as Record<string, unknown>;
+      if (!p || typeof p !== 'object') continue;
+      const planId = `plan:${key}`;
+      await store.put({
+        id: planId,
+        kind: 'semantic',
+        content: { type: 'plan', plan: p },
+        tags: ['plan', key],
+        source: 'legacy',
+        sourceType: 'unknown',
+        confidence: 0.5,
+        evidenceStatus: 'unverified',
+      });
+      migratedIds.push(planId);
+    }
+  }
+
   // rename legacy file
   try {
     await fs.rename(legacyFilePath, `${legacyFilePath}.migrated`);
   } catch {
     // ignore
   }
-  return { migrated };
+  return { migrated, backedUp, backupPath, ids: migratedIds };
+}
+
+export async function rollbackLegacyMemoryMigration(options: {
+  legacyFilePath: string;
+  backupPath?: string;
+}): Promise<void> {
+  const backupPath = options.backupPath ?? `${options.legacyFilePath}.backup`;
+  const migratedPath = `${options.legacyFilePath}.migrated`;
+  try {
+    await fs.access(migratedPath);
+    await fs.rename(migratedPath, options.legacyFilePath);
+  } catch {
+    // if no migrated file, try backup
+  }
+  try {
+    await fs.access(backupPath);
+    await fs.copyFile(backupPath, options.legacyFilePath);
+  } catch {
+    // ignore
+  }
+}
+
+// Migration from legacy ghost KV store (per-instance JSON files).
+export interface MigrateGhostKvOptions {
+  rootDir: string;
+  store: MemoryStore;
+  now?: () => number;
+  backupDir?: string;
+}
+
+export interface MigrateGhostKvResult {
+  migrated: number;
+  quarantined: string[];
+  backedUp: boolean;
+  backupDir: string;
+  ids: string[];
+}
+
+export async function migrateGhostKv(
+  options: MigrateGhostKvOptions,
+): Promise<MigrateGhostKvResult> {
+  const { rootDir, store } = options;
+  const backupDir = options.backupDir ?? `${rootDir}.backup`;
+  const quarantined: string[] = [];
+  const ids: string[] = [];
+  let migrated = 0;
+  let backedUp = false;
+
+  // already migrated?
+  try {
+    await fs.access(rootDir);
+  } catch {
+    return { migrated: 0, quarantined, backedUp: false, backupDir, ids };
+  }
+
+  // backup dir once
+  try {
+    await fs.access(backupDir);
+  } catch {
+    try {
+      await fs.cp(rootDir, backupDir, { recursive: true });
+      backedUp = true;
+    } catch {
+      // ignore
+    }
+  }
+
+  let entries: string[] = [];
+  try {
+    entries = await fs.readdir(rootDir);
+  } catch {
+    return { migrated: 0, quarantined, backedUp, backupDir, ids };
+  }
+
+  for (const name of entries) {
+    if (!name.endsWith('.json')) continue;
+    const instanceKey = name.slice(0, -'.json'.length);
+    const file = path.join(rootDir, name);
+    let text: string;
+    try {
+      text = await fs.readFile(file, 'utf8');
+    } catch {
+      continue;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      await quarantine(file);
+      quarantined.push(name);
+      continue;
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      await quarantine(file);
+      quarantined.push(name);
+      continue;
+    }
+    const value = parsed as Record<string, unknown>;
+    const id = `ghost-kv:${instanceKey}`;
+    await store.put({
+      id,
+      kind: 'semantic',
+      content: value,
+      tags: ['ghost-kv', instanceKey],
+      source: 'ghost-kv',
+      sourceId: instanceKey,
+      sourceType: 'unknown',
+      originalReference: file,
+      confidence: 0.5,
+      evidenceStatus: 'unverified',
+    });
+    migrated += 1;
+    ids.push(id);
+  }
+
+  // rename root dir
+  try {
+    await fs.rename(rootDir, `${rootDir}.migrated`);
+  } catch {
+    // ignore
+  }
+  return { migrated, quarantined, backedUp, backupDir, ids };
+}
+
+export async function rollbackGhostKvMigration(options: {
+  rootDir: string;
+  backupDir?: string;
+}): Promise<void> {
+  const backupDir = options.backupDir ?? `${options.rootDir}.backup`;
+  const migratedPath = `${options.rootDir}.migrated`;
+  try {
+    await fs.access(migratedPath);
+    await fs.rename(migratedPath, options.rootDir);
+  } catch {
+    // ignore
+  }
+  try {
+    await fs.access(backupDir);
+    await fs.cp(backupDir, options.rootDir, { recursive: true, force: true });
+  } catch {
+    // ignore
+  }
 }
 
 // Provenance schema migration for the unified memory store (AEGIS).
