@@ -95,3 +95,51 @@ No single configuration difference makes the renderer production typecheck pass 
 ### Boundary rule for later split
 
 A project reference must follow an acyclic graph. An inseparable cyclic group (shared and main, if that is what the graph shows) stays in one project. Only the acyclic parts around it are split. Breaking the cycle is a separate refactor, not part of this turn.
+
+## Renderer compiler memory hotspot (2026-12-29)
+
+### Config filename
+`apps/desktop/tsconfig.renderer-prod.json` (temporary, deleted at end of turn).
+
+### Commands run
+1. Trace: `npx tsc -p apps/desktop/tsconfig.renderer-prod.json --noEmit --incremental false --generateTrace artifacts/renderer-profile/trace --extendedDiagnostics --pretty false` at 8192 MB → exit 1 (SIGKILL), wall 46s. Produced partial trace (18 MB, 86674 events, truncated).
+2. ListFiles: `npx tsc -p apps/desktop/tsconfig.renderer-prod.json --noEmit --incremental false --listFiles --extendedDiagnostics --pretty false` at 8192 MB → exit 1 (SIGKILL), wall 87s. No output captured.
+3. Profile artifacts deleted at end of turn.
+
+### Trace findings (partial, 832 of ~3605 files completed)
+
+Total check time: 92.82s. Files checked: 832 (truncated by OOM).
+
+By package:
+| Package | Check time | Share | Files |
+|---|---|---|---|
+| maker-core | 36.58s | 39.4% | 223 |
+| desktop (renderer) | 18.54s | 20.0% | 193 |
+| model-providers | 14.94s | 16.1% | 60 |
+| maker-shared | 8.86s | 9.5% | 156 |
+| device-link | 4.77s | 5.1% | 115 |
+| auth-client | 4.46s | 4.8% | 10 |
+| maker-scheduler | 1.85s | 2.0% | 23 |
+| plugin-protocol | 1.60s | 1.7% | 37 |
+| voice-input-core | 1.14s | 1.2% | 10 |
+
+Top files by check time (none reached 10% individually except maker-core aggregate):
+| File | Check time | Share |
+|---|---|---|
+| packages/maker-core/src/agents/codex/index.ts | 6.159s | 6.6% |
+| packages/model-providers/src/builtin.ts | 4.951s | 5.3% |
+| packages/model-providers/src/providerInterfaceRoutes.ts | 4.941s | 5.3% |
+| packages/maker-core/src/agents/pi/index.ts | 4.350s | 4.7% |
+| packages/auth-client/src/client.ts | 3.866s | 4.2% |
+
+Type instantiation: structuredTypeRelatedTo 1859 events, 100.58s total. Top events ~1.2s each (sourceId/targetId pairs ~26109/26108 etc.). recursiveTypeRelatedTo_DepthLimit: 98 events at depth 8-9 (mutual recursion between type pairs).
+
+### Controlled experiments
+- Mapping all @cindy packages to dist declarations: still OOM (exit 1, 90s). Confirmed: package source compilation is not the sole cause; renderer source + type relationships also contribute.
+- Single minimal file (export const x = 1): passes (exit 0, 125s). Confirmed: base config and environment are fine.
+- Single file importing from @cindy/maker-core: type error only, no OOM. Confirmed: a single import does not trigger the hotspot.
+
+### Verdict
+The hotspot is a coherent expensive group: maker-core (39.4% of check time) combined with model-providers (16.1%). These are packages with stable boundaries. The smallest fix the evidence supports is to make maker-core and model-providers referenced (composite) projects, so the renderer typecheck uses their declaration files instead of compiling their source. This follows the rule: a coherent expensive group with a stable boundary means a referenced project. Recursive types in maker-core (depth 8-9 mutual recursion) should be simplified as a secondary measure. No file should be split just because it is large.
+
+No fix applied this turn (requires project reference setup for packages, which changes the build structure).
