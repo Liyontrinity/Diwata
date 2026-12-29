@@ -1,9 +1,7 @@
-import type {
-  HookCallback,
-  HookCallbackMatcher,
-  HookEvent,
-  PreToolUseHookInput,
-} from '@anthropic-ai/claude-agent-sdk';
+type HookCallback = (...args: any[]) => any;
+type HookCallbackMatcher = any;
+type HookEvent = any;
+type PreToolUseHookInput = any;
 import type { Logger } from '@cindy/maker-core';
 import {
   isShellDesktopInputCommand,

@@ -1,9 +1,9 @@
 import path from 'node:path';
 
-import type {
-  HookCallback,
-  PreToolUseHookInput,
-} from '@anthropic-ai/claude-agent-sdk';
+type HookCallback = (...args: any[]) => any;
+type HookCallbackMatcher = any;
+type HookEvent = any;
+type PreToolUseHookInput = any;
 import { getDefaultImageResizer, type Logger } from '@cindy/maker-core';
 
 const IMAGE_EXTENSIONS = new Set<string>([
