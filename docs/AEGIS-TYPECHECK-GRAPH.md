@@ -30,3 +30,68 @@ All three existing test typecheck programs were killed (SIGKILL / OOM) at the 8 
 | renderer | apps/desktop/tsconfig.renderer.json | 1 (SIGKILL) | ~83 s | >8 GB (OOM) | src/renderer + src/capture-renderer + src/shared |
 
 Even the production-only subset of renderer (excluding all test files) OOMs at 8 GB, so splitting test files alone is not enough. The production code (renderer + shared) itself exceeds 8 GB in a single compilation. Full split requires making renderer and shared composite referenced projects, which changes the production gate and is left for a follow-up turn.
+
+## Renderer type-environment audit (2026-12-29)
+
+### Effective configurations
+
+Both programs extend `apps/desktop/tsconfig.json`. Their effective compilerOptions are identical:
+
+| Option | Production gate | Renderer production |
+|---|---|---|
+| target | esnext | esnext |
+| module | esnext | esnext |
+| moduleResolution | bundler | bundler |
+| jsx | react-jsx | react-jsx |
+| strict | true | true |
+| skipLibCheck | true | true |
+| isolatedModules | true | true |
+| resolveJsonModule | true | true |
+| allowArbitraryExtensions | true | true |
+| esModuleInterop | true | true |
+| forceConsistentCasingInFileNames | true | true |
+| sourceMap | true | true |
+| rootDir | ../.. | ../.. |
+| outDir | ./dist | ./dist |
+| paths | @/* -> ./src/renderer/* | @/* -> ./src/renderer/* |
+| preserveConstEnums | true (TS7 default) | true (TS7 default) |
+
+TypeScript version: 7.0.2 (typescript-7 package). Node: v22.
+
+### Resolved file sets
+
+| Program | Config | Files | .ts | .tsx |
+|---|---|---|---|---|
+| Production gate | tsconfig.prod.json | 5208 | 5207 | 0 |
+| Renderer production | (temporary, deleted) | 3094 | 2237 | 1367 (with tsx) / 3093 (ts only) |
+
+Common files: 507 (mostly src/shared + vite-env.d.ts). Files only in renderer: 3098. Files only in prod: 4701. No node_modules or package source files in either resolved set (packages resolve to source at type-check time but are not listed in showConfig files).
+
+### Single-change experiments
+
+All at 8192 MB, all OOM (SIGKILL, exit 1):
+
+| Change | Command | Exit | Wall | Peak |
+|---|---|---|---|---|
+| Baseline (renderer prod, ts+tsx) | tsc --noEmit -p renderer-prod | 1 | ~99s | >8GB |
+| types: ["vite/client"] | same | 1 | ~91s | >8GB |
+| jsx: "preserve" | same | 1 | ~84s | >8GB |
+| target: "es2022" | same | 1 | ~99s | >8GB |
+| Exclude all .tsx | same | 1 | ~99s | >8GB |
+| Exclude src/shared | same | 1 | ~105s | >8GB |
+| Exclude src/capture-renderer | same | 1 | ~101s | >8GB |
+| src/renderer .ts only | same | 1 | ~97s | >8GB |
+| types: [] | same | 1 | ~96s | >8GB |
+| strict: false | same | 1 | ~86s | >8GB |
+| rootDir: "." | same | 1 | ~86s | >8GB |
+| paths: {} | same | 1 | ~115s | >8GB |
+| jsx: "react" | same | 1 | ~84s | >8GB |
+| isolatedModules: false | same | 1 | ~91s | >8GB |
+
+### Conclusion
+
+No single configuration difference makes the renderer production typecheck pass at 8 GB. The compiler options are identical between the production gate (passes, ~4.94 GB peak, 5208 files) and the renderer production program (OOMs, 3094 files). The per-file memory cost for renderer source files is higher than for main-process source files, but the cause is not a configuration difference — it is the source content itself (React components with complex type inference). This is a source-volume/type-complexity issue, not a type-environment issue.
+
+### Boundary rule for later split
+
+A project reference must follow an acyclic graph. An inseparable cyclic group (shared and main, if that is what the graph shows) stays in one project. Only the acyclic parts around it are split. Breaking the cycle is a separate refactor, not part of this turn.
