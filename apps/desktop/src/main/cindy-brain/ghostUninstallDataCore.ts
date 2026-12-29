@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { isValidPluginStoragePart } from '../../shared/pluginIdentity.js';
-import type { GhostKvStore } from './ghostKvStore.js';
+
 
 const FILE_ERROR_CODES = new Set([
   'EACCES', 'EBUSY', 'EEXIST', 'EIO', 'EISDIR', 'ELOOP', 'EMFILE', 'ENAMETOOLONG',
@@ -15,7 +15,7 @@ export function ghostUninstallStorageErrorCode(error: unknown): string {
 export function createGhostUninstallDataCleanup(ports: {
   withCredentialMutation(id: string, remove: () => void): Promise<void>;
   removeSecrets(id: string): void;
-  stores(): Readonly<Record<'kv' | 'published-models' | 'published-harnesses' | 'mail-records', Pick<GhostKvStore, 'remove'>>>;
+  stores(): Readonly<Record<'kv' | 'published-models' | 'published-harnesses' | 'mail-records', { remove(id: string): void | Promise<void> }>>;
   removeDownloads(id: string, assertCurrent: () => void): Promise<void>;
   privateFiles(id: string): string;
   removeHandoff(id: string, assertCurrent: () => void): Promise<void>;
