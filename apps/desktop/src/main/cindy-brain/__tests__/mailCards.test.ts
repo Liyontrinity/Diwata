@@ -44,8 +44,8 @@ function fixture(options: {
     },
   };
   const legacyKv = {
-    readStrict: () => JSON.parse(JSON.stringify(kvData)) as Record<string, unknown>,
-    write: (_id: string, value: Record<string, unknown>) => {
+    get: async () => JSON.parse(JSON.stringify(kvData)) as Record<string, unknown>,
+    set: async (_id: string, value: Record<string, unknown>) => {
       if (failKvWrite) throw new Error('KV_WRITE_BUSY');
       const text = JSON.stringify(value);
       if (Buffer.byteLength(text, 'utf8') > kvMaxBytes) throw new Error('KV_TOO_LARGE');

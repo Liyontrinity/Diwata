@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { GHOST_LIBRARY_OPS } from '../../shared/ghost.js';
-import type { GhostKvStore } from './ghostKvStore.js';
+import type { AsyncGhostKvStore } from './ghostAsyncKv.js';
 import type { GhostFsSlot } from './fsSlot.js';
 import type { GhostLibrarySlot } from './librarySlot.js';
 import type { GhostHandoffStore } from './handoffStore.js';
@@ -9,7 +9,7 @@ import type { PluginFileAccess } from '../mcp-apps/pluginFiles.js';
 import type { HostStorageProvider, StorageSnapshot } from './storageService.js';
 
 interface Ports {
-  kv: Pick<GhostKvStore, 'readStrict' | 'write'>;
+  kv: Pick<AsyncGhostKvStore, 'get' | 'set'>;
   kvChanged?(id: string): void;
   files: GhostFsSlot;
   library: GhostLibrarySlot;
@@ -27,13 +27,13 @@ export function createHostStorageProviders(ports: Ports): HostStorageProvider[] 
     { id: 'kv', operations: ['read', 'write'], available: () => true,
       async call(id, request, check) {
         check();
-        if (request.op === 'read') return { ok: true, value: ports.kv.readStrict(id) };
+        if (request.op === 'read') return { ok: true, value: (await ports.kv.get(id)) ?? {} };
         if (!request.value || typeof request.value !== 'object' || Array.isArray(request.value)) return { ok: false, errorCode: 'INVALID_REQUEST' };
-        ports.kv.write(id, request.value as Record<string, unknown>); ports.kvChanged?.(id);
+        await ports.kv.set(id, request.value as Record<string, unknown>); ports.kvChanged?.(id);
         check(); return { ok: true };
       },
       async snapshot(id, source, check) {
-        check(); const value = ports.kv.readStrict(id);
+        check(); const value = (await ports.kv.get(id)) ?? {};
         if (typeof source.key !== 'string' || !Object.hasOwn(value, source.key)) return unavailable();
         const text = JSON.stringify(value[source.key]);
         if (typeof text !== 'string') return unavailable();

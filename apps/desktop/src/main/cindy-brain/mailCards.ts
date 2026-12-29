@@ -2,7 +2,7 @@ import { GHOST_CARD_PENDING_LABEL_ATTR, normalizeGhostCardPendingLabel } from '@
 import { parseMailCard, readMailCard, mailCardStatus, mailSendRemainingFraction, MAIL_CARD_MAX_BYTES, type MailCardData } from '@cindy/maker-shared/ghost-card-form';
 import type { GhostCardRecord } from './cardStoreDb.js';
 import type { GhostCardService, GhostCardPush, GhostCardRow } from './cardService.js';
-import type { GhostKvStore } from './ghostKvStore.js';
+import type { AsyncGhostKvStore } from './ghostAsyncKv.js';
 import {
   cloneMailDraftRecords,
   isValidMailDraftRecordKey,
@@ -59,7 +59,7 @@ export class MailCardService {
     persist(row: GhostCardRow): Promise<void>;
     broadcast(payload: GhostCardPush): void;
     records: MailDraftRecordStore;
-    legacyKv: Pick<GhostKvStore, 'readStrict' | 'write'>;
+    legacyKv: Pick<AsyncGhostKvStore, 'get' | 'set'>;
     recordLimits?: Partial<MailRecordPruneLimits>;
     log?: { warn(message: string, meta?: Record<string, unknown>): void };
   }) {}
@@ -185,15 +185,15 @@ export class MailCardService {
       hardMaxBytes: this.deps.recordLimits?.hardMaxBytes ?? MAIL_RECORDS_HARD_MAX_BYTES,
     };
   }
-  private tryCleanLegacyKv(sender: string): boolean {
+  private async tryCleanLegacyKv(sender: string): Promise<boolean> {
     try {
-      const latestKv = this.deps.legacyKv.readStrict(sender);
+      const latestKv = (await this.deps.legacyKv.get(sender)) ?? {};
       if (!Object.hasOwn(latestKv, 'mailDraftCards')) return true;
       const nextKv: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(latestKv)) {
         if (key !== 'mailDraftCards') nextKv[key] = value;
       }
-      this.deps.legacyKv.write(sender, nextKv);
+      await this.deps.legacyKv.set(sender, nextKv);
       return true;
     } catch {
       this.deps.log?.warn('mail-draft-records legacy-kv-cleanup failed', { sender });
@@ -306,7 +306,7 @@ export class MailCardService {
       let legacyKvData: Record<string, unknown> | null = null;
       let legacyKvCorrupt = false;
       try {
-        legacyKvData = this.deps.legacyKv.readStrict(sender);
+        legacyKvData = (await this.deps.legacyKv.get(sender)) ?? null;
       } catch (error) {
         if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
           legacyKvData = {};
@@ -353,7 +353,7 @@ export class MailCardService {
           return reject('migration-write-failed');
         }
         if (!current()) return reject('stale-owner');
-        legacyKvCleaned = this.tryCleanLegacyKv(sender);
+        legacyKvCleaned = await this.tryCleanLegacyKv(sender);
         if (legacyKvCleaned && current()) {
           try {
             this.deps.records.write(sender, {
@@ -372,7 +372,7 @@ export class MailCardService {
       }
     } else if (!legacyKvCleaned && p.op === 'mutate') {
       if (!current()) return reject('stale-owner');
-      legacyKvCleaned = this.tryCleanLegacyKv(sender);
+      legacyKvCleaned = await this.tryCleanLegacyKv(sender);
     }
 
     if (p.op === 'read') {

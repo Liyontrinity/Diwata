@@ -36,9 +36,17 @@ Found by: `grep -rln "GhostKvStore\|createGhostKvStore" --include="*.ts" --inclu
 
 - `apps/desktop/src/main/cindy-brain/ghostUninstallData.desktop.ts` — now uses `AsyncGhostKvStore` (via `adaptLegacyGhostKvStore`) for kv, published-models, published-harnesses stores. `mail-records` store remains sync (not a ghost KV store).
 
+## Migrated (Piece 5)
+
+- `apps/desktop/src/main/cindy-brain/mailCards.ts` — legacyKv now uses AsyncGhostKvStore (get/set). tryCleanLegacyKv is now async.
+- `apps/desktop/src/main/cindy-brain/storageProviders.ts` — kv port now uses AsyncGhostKvStore (get/set).
+- `apps/desktop/src/main/cindy-brain/index.ts` — mailLegacyKvStore now returns AsyncGhostKvStore (via adaptLegacyGhostKvStore). storage service kv port uses get/set.
+- `apps/desktop/src/main/cindy-brain/runtime/electronSandboxAdapter.ts` — store passed via setGhostKvStore is adaptLegacyEndpointStore (async), no sync store behind interface.
+
 ## Sync callers still unconverted
-- apps/desktop/src/main/cindy-brain/pluginSetupService.ts
-- apps/desktop/src/main/cindy-brain/mailCards.ts
-- apps/desktop/src/main/cindy-brain/storageProviders.ts
-- apps/desktop/src/main/cindy-brain/index.ts (ghostSetupKvStore, ghostKv)
-- apps/desktop/src/main/cindy-brain/runtime/electronSandboxAdapter.ts (interface migrated, store still sync)
+
+- `apps/desktop/src/main/cindy-brain/pluginSetupService.ts` — cannot move: `getGhostSetupAssessment` is sync (`export function` asserted by `marketGhostSessionBoundary.test.ts`), and `GhostSetupProbes.kvValue` is sync. The kv read (`readStrict`) happens inside a sync probe. Moving requires making assessment/probes async, cascading to many sync callers (mcp-integrations, setup-migration, askpass). Reason: sync caller chain + test boundary assertion.
+- `apps/desktop/src/main/cindy-brain/index.ts` (line ~11384) — `ghostKv.readStrict(ghostId)` inside sync `probesFor` callback for `ghosts:setup-status` IPC handler. Same reason as above: `handleGhostSetupStatusRequest` is sync.
+- `apps/host/src/plugins/authorization.ts` — passes `kv: GhostKvStore` (sync) to `PluginSetupStores`. Blocked by pluginSetupService sync constraint above.
+
+No other legacy ghost KV caller remains.

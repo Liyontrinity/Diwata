@@ -634,7 +634,7 @@ import {
 } from './runtime/electronSandboxAdapter.js';
 import { CURRENT_CINDY_REGION } from '../../shared/brandRegion.js';
 import { createGhostKvStore, type GhostKvStore } from './ghostKvStore.js';
-import { adaptLegacyEndpointStore } from './ghostAsyncKv.js';
+import { adaptLegacyEndpointStore, adaptLegacyGhostKvStore, type AsyncGhostKvStore } from './ghostAsyncKv.js';
 import { createSettingsFileStore } from '../app-settings/settingsFileStore.js';
 import { createDesktopGhostUninstallDataCleanup } from './ghostUninstallData.desktop.js';
 import { ghostUninstallPackageOptions, runGhostUninstall, runGhostUninstallInApprovalLock, type GhostUninstallLedgerCompletion, type GhostUninstallOptions } from './ghostUninstallCore.js';
@@ -3613,15 +3613,12 @@ const mailRecordsStore = () => createMailDraftRecordStore({
   log,
 });
 
-function mailLegacyKvStore(): Pick<GhostKvStore, 'readStrict' | 'write'> {
+function mailLegacyKvStore(): AsyncGhostKvStore {
   const fallback = createGhostKvStore({
     getRootDir: () => ownerScopedUserDataPath('ghost-kv'),
     log,
   });
-  return {
-    readStrict: (instanceId) => (ghostSetupKvStore ?? fallback).readStrict(instanceId),
-    write: (instanceId, value) => (ghostSetupKvStore ?? fallback).write(instanceId, value),
-  };
+  return adaptLegacyGhostKvStore(ghostSetupKvStore ?? fallback);
 }
 
 let cardActionDispatcherSingleton: GhostCardActionDispatcher | null = null;
@@ -7687,8 +7684,8 @@ export function getGhostStorageService(): HostStorageService {
     handoff: getGhostHandoffStore(),
     providers: createHostStorageProviders({
       kv: {
-        readStrict: id => { if (!ghostSetupKvStore) throw new Error('HOST_NOT_READY'); return ghostSetupKvStore.readStrict(id); },
-        write: (id, value) => { if (!ghostSetupKvStore) throw new Error('HOST_NOT_READY'); ghostSetupKvStore.write(id, value); },
+        get: async id => { if (!ghostSetupKvStore) throw new Error('HOST_NOT_READY'); return adaptLegacyGhostKvStore(ghostSetupKvStore).get(id); },
+        set: async (id, value) => { if (!ghostSetupKvStore) throw new Error('HOST_NOT_READY'); await adaptLegacyGhostKvStore(ghostSetupKvStore).set(id, value); },
       }, kvChanged: id => getGhostSetupChangeBus().emit(id, { source: 'kv' }),
       files: getGhostFsSlot(), library: getGhostLibrarySlot(), handoff: getGhostHandoffStore(),
       media: createPluginFileAccess({ libraryPath: (id, relative) => getGhostLibrarySlot().resolvePanelFilePath(id, relative),
