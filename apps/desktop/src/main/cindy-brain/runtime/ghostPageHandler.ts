@@ -9,8 +9,8 @@ import { handleGhostKvRequest, readBoundedBodyText } from './ghostKvEndpoint.js'
 export const GHOST_HTML_CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob:";
 const GHOST_LOOPBACK_FRAME_CSP = "frame-src 'self' http://127.0.0.1:* http://localhost:*";
 export interface GhostKvProtocolStore {
-  read(ghostId: string): Record<string, unknown>;
-  write(ghostId: string, value: Record<string, unknown>): void;
+  read(ghostId: string): Promise<Record<string, unknown>>;
+  write(ghostId: string, value: Record<string, unknown>): Promise<void>;
   captureTarget(ghostId: string): unknown;
   isTargetCurrent(ghostId: string, expectedTarget: unknown): boolean;
 }

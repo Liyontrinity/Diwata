@@ -45,8 +45,8 @@ export async function readBoundedBodyText(request: BoundedBodySource): Promise<s
 }
 
 interface GhostKvEndpointStore {
-  read(instanceKey: string): Record<string, unknown>;
-  write(instanceKey: string, value: Record<string, unknown>): void;
+  read(instanceKey: string): Promise<Record<string, unknown>>;
+  write(instanceKey: string, value: Record<string, unknown>): Promise<void>;
 }
 
 export async function handleGhostKvRequest(args: {
@@ -63,7 +63,7 @@ export async function handleGhostKvRequest(args: {
 
   if (method === 'GET') {
     try {
-      return { status: 200, body: JSON.stringify(store.read(instanceKey)) };
+      return { status: 200, body: JSON.stringify(await store.read(instanceKey)) };
     } catch (err) {
       log?.warn('ghost KV 读取意外失败', { instanceKey, err: String(err) });
       return { status: 500 };
@@ -96,7 +96,7 @@ export async function handleGhostKvRequest(args: {
     }
     try {
       if (!isCurrent()) return { status: 403 };
-      store.write(instanceKey, value as Record<string, unknown>);
+      await store.write(instanceKey, value as Record<string, unknown>);
       return { status: 204 };
     } catch (err) {
       if (err instanceof GhostKvError) {

@@ -13,7 +13,7 @@ Found by: `grep -rln "GhostKvStore\|createGhostKvStore" --include="*.ts" --inclu
 
 ## Consumers (production)
 
-1. **apps/host/src/plugins/runtime.ts** (sync) — creates 3 GhostKvStore instances (kv, models, harnesses). Passes kv to ghostKvStore, models to readPublishedModels, harnesses to readAvailability. Sync caller (unconverted).
+1. **apps/host/src/plugins/runtime.ts** (MIGRATED Piece 4) — kv store now async. models/harnesses migrated in Piece 2.
 2. **apps/desktop/src/main/cindy-brain/pluginSetupService.ts** (sync) — reads kv via readStrict for plugin setup.
 3. **apps/desktop/src/main/cindy-brain/ghostUninstallData.desktop.ts** (MIGRATED Piece 3) — now uses AsyncGhostKvStore.
 4. **apps/desktop/src/main/cindy-brain/ghostUninstallDataCore.ts** (sync) — core uninstall data logic.
@@ -27,8 +27,18 @@ Found by: `grep -rln "GhostKvStore\|createGhostKvStore" --include="*.ts" --inclu
 
 ## Migrated (Piece 3)
 
+## Migrated (Piece 4)
+
+- `apps/host/src/plugins/runtime.ts` — kv store (GhostKvProtocolStore) now uses AsyncGhostKvStore (via adaptLegacyEndpointStore). models/harnesses already migrated in Piece 2.
+- `GhostKvProtocolStore` interface (ghostPageHandler.ts, electronSandboxAdapter.ts) — read/write now async.
+- `handleGhostKvRequest` (ghostKvEndpoint.ts) — store read/write now async.
+
+
 - `apps/desktop/src/main/cindy-brain/ghostUninstallData.desktop.ts` — now uses `AsyncGhostKvStore` (via `adaptLegacyGhostKvStore`) for kv, published-models, published-harnesses stores. `mail-records` store remains sync (not a ghost KV store).
 
-## Sync callers still unconverted (3 known + others)
-- apps/host/src/plugins/runtime.ts
-- model/harnesses handlers (ghostModelsEndpoint.ts, ghostHarnessesEndpoint.ts)
+## Sync callers still unconverted
+- apps/desktop/src/main/cindy-brain/pluginSetupService.ts
+- apps/desktop/src/main/cindy-brain/mailCards.ts
+- apps/desktop/src/main/cindy-brain/storageProviders.ts
+- apps/desktop/src/main/cindy-brain/index.ts (ghostSetupKvStore, ghostKv)
+- apps/desktop/src/main/cindy-brain/runtime/electronSandboxAdapter.ts (interface migrated, store still sync)

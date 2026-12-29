@@ -679,7 +679,7 @@ export async function createHostPluginRuntime(options: PluginRuntimeOptions) {
       return Promise.reject(new Error('UNSUPPORTED_CAPABILITY: this Host service is not connected'));
     },
     pageHandler: (ghost, origin, pageCurrent) => createGhostPageHandler({ ghost, origin, isCurrent: () => !pausedReason() && pageCurrent(),
-      ghostKvStore: { read: id => { guard(id)(); return kv.read(id); }, write: (id, value) => { guard(id)(); kv.write(id, value); authorization.changes.emit(id, { source: 'kv' }); },
+      ghostKvStore: { read: async id => { guard(id)(); return await adaptLegacyEndpointStore(kv).read(id); }, write: async (id, value) => { guard(id)(); await adaptLegacyEndpointStore(kv).write(id, value); authorization.changes.emit(id, { source: 'kv' }); },
         captureTarget: id => revision(getGhost(id)), isTargetCurrent: (id, target) => !pausedReason() && current() && target === revision(getGhost(id)) },
       ghostWakeHandler: async id => { assertPluginAvailable(); const item = getGhost(id); if (!item) throw new Error('PLUGIN_PAGE_UNAVAILABLE');
         const spawned = await runtime.spawn(item); return { state: spawned.ok ? spawned.state : runtime.stateOf(id) }; },

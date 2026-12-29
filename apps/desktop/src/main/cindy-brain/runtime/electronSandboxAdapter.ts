@@ -240,8 +240,8 @@ export function setGhostAgentModelsProvider(
 }
 
 interface GhostKvProtocolStore {
-  read(ghostId: string): Record<string, unknown>;
-  write(ghostId: string, value: Record<string, unknown>): void;
+  read(ghostId: string): Promise<Record<string, unknown>>;
+  write(ghostId: string, value: Record<string, unknown>): Promise<void>;
   captureTarget(ghostId: string): unknown;
   isTargetCurrent(ghostId: string, expectedTarget: unknown): boolean;
 }

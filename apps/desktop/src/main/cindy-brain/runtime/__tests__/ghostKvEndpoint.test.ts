@@ -6,8 +6,8 @@ import { handleGhostKvRequest, readBoundedBodyText } from '../ghostKvEndpoint.js
 function memStore(initial: Record<string, unknown> = {}) {
   const data: Record<string, Record<string, unknown>> = { demo: initial };
   return {
-    read: vi.fn((id: string) => data[id] ?? {}),
-    write: vi.fn((id: string, v: Record<string, unknown>) => {
+    read: vi.fn(async (id: string) => data[id] ?? {}),
+    write: vi.fn(async (id: string, v: Record<string, unknown>) => {
       data[id] = v;
     }),
   };
@@ -41,7 +41,7 @@ describe('cindy-brain · ghostKvEndpoint(/kv 分派纯函数)', () => {
     finishBody('{"source":"old"}');
     expect(await pending).toEqual({ status: 403 });
     expect(store.write).not.toHaveBeenCalled();
-    expect(store.read('demo')).toEqual({ source: 'replacement' });
+    expect(await store.read('demo')).toEqual({ source: 'replacement' });
   });
 
   it('rejects a non-current request before reading either its body or stored data', async () => {
@@ -114,8 +114,8 @@ describe('cindy-brain · ghostKvEndpoint(/kv 分派纯函数)', () => {
 
   it('store.write 抛 GhostKvError → 按 code 映射 413/400', async () => {
     const tooLarge = {
-      read: vi.fn(() => ({})),
-      write: vi.fn(() => {
+      read: vi.fn(async () => ({})),
+      write: vi.fn(async () => {
         throw new GhostKvError('TOO_LARGE', 'x');
       }),
     };
@@ -129,8 +129,8 @@ describe('cindy-brain · ghostKvEndpoint(/kv 分派纯函数)', () => {
     ).toBe(413);
 
     const invalid = {
-      read: vi.fn(() => ({})),
-      write: vi.fn(() => {
+      read: vi.fn(async () => ({})),
+      write: vi.fn(async () => {
         throw new GhostKvError('INVALID_GHOST_ID', 'x');
       }),
     };
@@ -146,10 +146,10 @@ describe('cindy-brain · ghostKvEndpoint(/kv 分派纯函数)', () => {
 
   it('store 意外抛错 → 500 且 body 不外泄错误细节', async () => {
     const boom = {
-      read: vi.fn(() => {
+      read: vi.fn(async () => {
         throw new Error('disk on fire: C:\\Users\\secret');
       }),
-      write: vi.fn(() => {
+      write: vi.fn(async () => {
         throw new Error('disk on fire: C:\\Users\\secret');
       }),
     };
@@ -260,7 +260,7 @@ describe('cindy-brain · readBoundedBodyText(不受信 body 有界读取,防主�
   });
 
   it('端点集成:readBodyText 抛 TOO_LARGE → 413(不是 400)', async () => {
-    const store = { read: vi.fn(() => ({})), write: vi.fn() };
+    const store = { read: vi.fn(async () => ({})), write: vi.fn(async () => {}) };
     const out = await handleGhostKvRequest({
       method: 'PUT',
       readBodyText: () => Promise.reject(new GhostKvError('TOO_LARGE', 'x')),

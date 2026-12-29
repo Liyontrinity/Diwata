@@ -10188,14 +10188,15 @@ export function registerGhostIpc(
     if (target) return isGhostAvailableForActiveSession(installedGhostStoragePart(target));
     return findGhostForInstanceId(ghostId) !== null;
   };
+  const asyncGhostKv = adaptLegacyEndpointStore(ghostKv);
   setGhostKvStore({
     captureTarget: ghostInstallMutationTargetFor,
     isTargetCurrent: (ghostId, expectedTarget) => expectedTarget != null &&
       ghostInstallMutationTargetFor(ghostId) === expectedTarget,
-    read: (ghostId) => (ghostInstalled(ghostId) ? ghostKv.read(ghostId) : {}),
-    write: (ghostId, value) => {
+    read: async (ghostId) => (ghostInstalled(ghostId) ? await asyncGhostKv.read(ghostId) : {}),
+    write: async (ghostId, value) => {
       if (!ghostInstalled(ghostId)) return;
-      ghostKv.write(ghostId, value);
+      await asyncGhostKv.write(ghostId, value);
       getGhostSetupChangeBus().emit(ghostId, { source: 'kv' });
     },
   });
