@@ -151,7 +151,7 @@ No fix applied this turn (requires project reference setup for packages, which c
 - Transpile-only test run via `pnpm test:runner` (vitest with --experimental-strip-types, no type checking).
 
 ### Removed from required CI
-- `typecheck-desktop-renderer` job: disabled (`if: false`). Reason: renderer production typecheck OOMs at 8 GB (3094 files, >2.6 MB/file). Cannot pass without source or strictness changes. See JSX signal section.
+- `typecheck-desktop-renderer` job: REMOVED from CI. Reason: renderer production typecheck OOMs at 8 GB (3094 files, >2.6 MB/file). It is an acknowledged limitation at 8 GB. Use the optional local command below with 16 GB to typecheck the renderer.
 - Full test typechecking (`tsconfig.main-tests.json`, `tsconfig.main-tests-b.json`, `tsconfig.renderer.json`): not part of CI. These OOM at 8 GB.
 
 ### Optional local test typecheck (NOT part of CI)

@@ -346,52 +346,6 @@ jobs:
           node scripts/typecheck-shard.mjs tsconfig.main-tests.json
           node scripts/typecheck-shard.mjs tsconfig.main-tests-b.json
 
-  typecheck-desktop-renderer:
-    name: Typecheck (Desktop renderer)
-    needs: changes
-    if: false  # Disabled: cannot pass at 8 GB (OOM). See docs/AEGIS-TYPECHECK-GRAPH.md
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-
-    steps:
-      - name: Checkout client
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
-        with:
-          run_install: false
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            pnpm-workspace.yaml
-
-      - name: Select Linux x64 runner dependencies
-        run: pnpm config set --location=project --json supportedArchitectures "{\"os\":[\"$(node -p process.platform)\"],\"cpu\":[\"$(node -p process.arch)\"],\"libc\":[\"glibc\"]}"
-
-      - name: Restore pnpm lockfile verification
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/pnpm-cache/lockfile-verified.jsonl
-          key: pnpm-verified-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc') }}
-
-      - name: Install dependencies
-        env:
-          pnpm_config_cache_dir: ${{ runner.temp }}/pnpm-cache
-        run: pnpm install --frozen-lockfile
-
-      - name: Typecheck desktop (renderer)
-        working-directory: apps/desktop
-        run: |
-          node scripts/check-typecheck-shards.mjs
-          node scripts/typecheck-shard.mjs tsconfig.renderer.json
-
-
   typecheck-desktop-prod:
     name: Typecheck (Desktop production gate)
     runs-on: ubuntu-latest
@@ -991,7 +945,6 @@ jobs:
       - verify-guards
       - linux-runner-tests
       - typecheck-desktop-main
-      - typecheck-desktop-renderer
       - typecheck-mobile
       - linux-unit-shards
       - linux-desktop-targeted
@@ -1010,8 +963,6 @@ jobs:
           LINUX_RUNNER_TESTS_RESULT: ${{ needs.linux-runner-tests.result }}
           TYPECHECK_DESKTOP_MAIN_REQUIRED: ${{ needs.changes.outputs.desktop_main_typecheck }}
           TYPECHECK_DESKTOP_MAIN_RESULT: ${{ needs.typecheck-desktop-main.result }}
-          TYPECHECK_DESKTOP_RENDERER_REQUIRED: ${{ needs.changes.outputs.desktop_renderer_typecheck }}
-          TYPECHECK_DESKTOP_RENDERER_RESULT: ${{ needs.typecheck-desktop-renderer.result }}
           TYPECHECK_MOBILE_REQUIRED: ${{ needs.changes.outputs.mobile_typecheck }}
           TYPECHECK_MOBILE_RESULT: ${{ needs.typecheck-mobile.result }}
           DESKTOP_UNIT_MODE: ${{ needs.changes.outputs.desktop_unit_mode }}
@@ -1043,7 +994,6 @@ jobs:
           check_gate "$VERIFY_GUARDS_REQUIRED" "$VERIFY_GUARDS_RESULT" "verify-guards"
           check_gate "$RUNNER_FULL_REQUIRED" "$LINUX_RUNNER_TESTS_RESULT" "linux-runner-tests"
           check_gate "$TYPECHECK_DESKTOP_MAIN_REQUIRED" "$TYPECHECK_DESKTOP_MAIN_RESULT" "typecheck-desktop-main"
-          check_gate "$TYPECHECK_DESKTOP_RENDERER_REQUIRED" "$TYPECHECK_DESKTOP_RENDERER_RESULT" "typecheck-desktop-renderer"
           check_gate "$TYPECHECK_MOBILE_REQUIRED" "$TYPECHECK_MOBILE_RESULT" "typecheck-mobile"
           check_desktop_gate "$DESKTOP_UNIT_MODE" "$LINUX_UNIT_SHARDS_RESULT" "$LINUX_DESKTOP_TARGETED_RESULT"
           check_gate "$MOBILE_UNIT_REQUIRED" "$LINUX_MOBILE_UNIT_RESULT" "linux-mobile-unit"
