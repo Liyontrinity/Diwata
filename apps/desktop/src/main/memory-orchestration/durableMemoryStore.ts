@@ -1,3 +1,4 @@
+// DEPRECATED (AEGIS legacy): use apps/desktop/src/main/memory/memoryStore.ts. Kept for migration/compatibility; new code should use the unified store.
 // Durable memory and orchestration store for DIWATA piece 7.
 //
 // A small, self-contained store that survives a process restart. Every memory
@@ -54,6 +55,7 @@ export interface DurableMemoryStoreSnapshot {
 
 export interface CreateDurableMemoryStoreOptions {
   filePath: string;
+  readOnly?: boolean;
 }
 
 export interface DurableMemoryStore {
@@ -205,6 +207,7 @@ async function writeSnapshot(filePath: string, snapshot: DurableMemoryStoreSnaps
 
 export function createDurableMemoryStore(options: CreateDurableMemoryStoreOptions): DurableMemoryStore {
   const filePath = options.filePath;
+  const readOnly = options.readOnly === true;
   let snapshot: DurableMemoryStoreSnapshot = emptySnapshot();
   let loaded = false;
 
@@ -221,6 +224,7 @@ export function createDurableMemoryStore(options: CreateDurableMemoryStoreOption
   return {
     filePath,
     async writeMemory(id, value, provenance) {
+      if (readOnly) throw new Error('legacy store is read-only');
       await ensureLoaded();
       const now = new Date().toISOString();
       const memory: DurableMemory = {
@@ -242,6 +246,7 @@ export function createDurableMemoryStore(options: CreateDurableMemoryStoreOption
       return Object.values(snapshot.memories);
     },
     async correctMemory(id, newValue, newProvenance, reason) {
+      if (readOnly) throw new Error('legacy store is read-only');
       await ensureLoaded();
       const existing = snapshot.memories[id];
       if (!existing) return null;
@@ -271,6 +276,7 @@ export function createDurableMemoryStore(options: CreateDurableMemoryStoreOption
       return snapshot.audit[id] ?? [];
     },
     async savePlan(plan) {
+      if (readOnly) throw new Error('legacy store is read-only');
       await ensureLoaded();
       const now = new Date().toISOString();
       const saved: TaskPlan = {
@@ -291,6 +297,7 @@ export function createDurableMemoryStore(options: CreateDurableMemoryStoreOption
       return Object.values(snapshot.plans);
     },
     async updateStep(planId, stepId, status) {
+      if (readOnly) throw new Error('legacy store is read-only');
       await ensureLoaded();
       const plan = snapshot.plans[planId];
       if (!plan) return null;
