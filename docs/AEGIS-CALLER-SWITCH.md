@@ -1,0 +1,40 @@
+# AEGIS caller switch inventory (legacy stores -> unified memory store)
+
+## Legacy stores
+
+- `apps/desktop/src/main/memory-orchestration/durableMemoryStore.ts` (JSON snapshot: memories, audit, plans)
+- `apps/desktop/src/main/cindy-brain/ghostKvStore.ts` (per-instance JSON KV files, optional durable mirror)
+
+## Callers
+
+### ghostKvStore
+
+- `apps/desktop/src/main/cindy-brain/index.ts`
+  - `mailLegacyKvStore()` (fallback reader/writer) - synchronous readStrict/write.
+  - `publishedModelsStore()` - synchronous read.
+  - `publishedHarnessesStore()` - synchronous read.
+  - main `ghostKv` (settings KV) - synchronous read/write/remove; drives plugin settings UI.
+- `apps/desktop/src/main/cindy-brain/ghostUninstallData.desktop.ts` - synchronous read/write.
+- `apps/host/src/plugins/runtime.ts` - `kv`, `models`, `harnesses` stores; synchronous read/write inside request handlers.
+
+### durableMemoryStore
+
+- Only used internally by `ghostKvStore` when `durableMemoryFilePath` is passed. No production caller passes it.
+- Tests in `apps/desktop/src/main/memory/__tests__/memoryStore.test.ts`.
+
+## Why the switch was blocked
+
+`GhostKvStore` exposes a synchronous API (`read`, `readStrict`, `write`, `remove`). The unified memory store (`memoryStore.ts`) is asynchronous and lock-backed. Converting every caller to async requires changing all read/write call sites, including synchronous UI handlers and host request handlers. That is a large, high-risk change and was deferred.
+
+## Enforcement now available
+
+- Both legacy stores accept a `readOnly` option; writes throw `... is read-only` when enabled.
+- `ghostKvStore` accepts a `memoryStore` option to mirror writes to the unified store (caller-switch path).
+- Migration functions move existing data: `migrateLegacyMemory`, `migrateGhostKv` (see `memoryStore.ts`).
+
+## Empty-write proof
+
+- `apps/desktop/src/main/memory/__tests__/legacyRetirement.test.ts` asserts that a legacy store created with `readOnly: true` allows reads and rejects writes.
+- After migration, callers should instantiate legacy stores with `readOnly: true` (or remove them) so no write path reaches them.
+EOF
+echo done
