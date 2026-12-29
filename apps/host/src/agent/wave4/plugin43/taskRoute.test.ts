@@ -14,6 +14,7 @@ import { writeTestCindyPackage } from '../../../../../desktop/src/main/cindy-bra
 import { createGhostKvStore } from '../../../../../desktop/src/main/cindy-brain/ghostKvStore.js';
 import { configureGhostSnapshotProcess } from '../../../../../desktop/src/main/cindy-brain/ghostSnapshotCapability.js';
 import { handleGhostModelsRequest } from '../../../../../desktop/src/main/cindy-brain/runtime/ghostModelsEndpoint.js';
+import { adaptLegacyEndpointStore } from '../../../../../desktop/src/main/cindy-brain/ghostAsyncKv.js';
 import { GhostSubscriptionGateway } from '../../../../../desktop/src/main/cindy-brain/subscriptionGateway.js';
 import { runDeviceLinkInvokeContext } from '../../../../../desktop/src/main/device-link/invoke-context.js';
 import { clearCurrentDbClient, setCurrentDbClient } from '../../../../../desktop/src/main/localDb/client/current.js';
@@ -103,7 +104,7 @@ async function fixture(t: TestContext) {
     const id = installedGhostStoragePart(result.ghost);
     const published = await handleGhostModelsRequest({ ghostId: id, method: 'PUT', isCurrent: () => true, store, onChanged() {},
       readBodyText: async () => JSON.stringify({ models: [{ id: 'auto', name: 'Auto', target: { type: 'route' } }] }),
-      needs: () => result.ghost.manifest.models });
+      needs: () => result.ghost.manifest.models, store: adaptLegacyEndpointStore(store) });
     assert.equal(published.status, 200);
     return id;
   }

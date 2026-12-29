@@ -6,8 +6,8 @@ import {
 } from '@cindy/plugin-protocol';
 
 export interface GhostHarnessesEndpointStore {
-  read(ghostId: string): Record<string, unknown>;
-  write(ghostId: string, value: Record<string, unknown>): void;
+  read(ghostId: string): Promise<Record<string, unknown>>;
+  write(ghostId: string, value: Record<string, unknown>): Promise<void>;
 }
 
 const json = (status: number, value: unknown) => ({ status, body: JSON.stringify(value) });
@@ -28,7 +28,7 @@ export async function handleGhostHarnessesRequest(args: {
   if (method !== 'GET' && method !== 'PUT') return { status: 405 };
   if (!declared?.length) return json(403, { error: 'Declare "harnesses" in ghost.json before publishing availability' });
   const ids = declared.map((harness) => harness.id);
-  if (method === 'GET') return json(200, { harnesses: storedGhostHarnessAvailability(store.read(ghostId), ids) });
+  if (method === 'GET') return json(200, { harnesses: storedGhostHarnessAvailability(await store.read(ghostId), ids) });
   let raw: unknown;
   try {
     raw = JSON.parse(await args.readBodyText());
@@ -38,9 +38,9 @@ export async function handleGhostHarnessesRequest(args: {
   if (!args.isCurrent()) return { status: 403 };
   const parsed = parseGhostHarnessAvailability(raw, ids);
   if (!parsed.ok) return json(400, { error: parsed.reason });
-  const current = storedGhostHarnessAvailability(store.read(ghostId), ids);
+  const current = storedGhostHarnessAvailability(await store.read(ghostId), ids);
   if (JSON.stringify(current) !== JSON.stringify(parsed.harnesses)) {
-    store.write(ghostId, { harnesses: parsed.harnesses });
+    await store.write(ghostId, { harnesses: parsed.harnesses });
     args.onChanged(current, parsed.harnesses);
   }
   return json(200, { harnesses: parsed.harnesses });

@@ -20,6 +20,7 @@ import { createGhostPageHandler } from '../../../desktop/src/main/cindy-brain/ru
 import { handleGhostSecretsRequest } from '../../../desktop/src/main/cindy-brain/runtime/ghostSecretsEndpoint.js';
 import { isConnectionSecretReady } from '../../../desktop/src/main/cindy-brain/connectionAudienceResolver.js';
 import { handleGhostModelsRequest } from '../../../desktop/src/main/cindy-brain/runtime/ghostModelsEndpoint.js';
+import { adaptLegacyEndpointStore } from '../../../desktop/src/main/cindy-brain/ghostAsyncKv.js';
 import { handleGhostHarnessesRequest } from '../../../desktop/src/main/cindy-brain/runtime/ghostHarnessesEndpoint.js';
 import { configurePluginHarnessRegistry, countRunningPluginEngineTurns, onPluginEngineTurnIdle, PLUGIN_USAGE_WORKER_FAILURE, reconcilePluginHarnesses } from '../../../desktop/src/main/cindy-brain/pluginHarnesses.js';
 import { pluginEngineAccountRoot } from '../../../desktop/src/main/plugin-engine-accounts/paths.js';
@@ -684,11 +685,11 @@ export async function createHostPluginRuntime(options: PluginRuntimeOptions) {
         const spawned = await runtime.spawn(item); return { state: spawned.ok ? spawned.state : runtime.stateOf(id) }; },
       ghostAppContextProvider: options.appContext,
       ghostModelsHandler: input => handleGhostModelsRequest({ ...input, needs: () => getGhost(input.ghostId)?.manifest.models ?? null,
-        store: models, onChanged: () => publish('ghosts:changed', { ghosts: options.manager.list() }) }),
+        store: adaptLegacyEndpointStore(models), onChanged: () => publish('ghosts:changed', { ghosts: options.manager.list() }) }),
       ghostHarnessesHandler: input => handleGhostHarnessesRequest({
         ...input,
         declared: () => { const item = getGhost(input.ghostId); return item ? item.manifest.harnesses : null; },
-        store: harnesses,
+        store: adaptLegacyEndpointStore(harnesses),
         onChanged: () => reconcilePluginHarnesses(),
       }),
       ghostSecretsHandler: async input => {

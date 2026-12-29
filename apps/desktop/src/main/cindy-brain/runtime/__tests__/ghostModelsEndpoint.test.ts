@@ -8,7 +8,7 @@ const declared = { types: ['route'] };
 
 function setup(needs: { types: string[] } | undefined | null) {
   let stored: Record<string, unknown> = {};
-  const store = { read: () => stored, write: vi.fn((_id: string, value: Record<string, unknown>) => { stored = value; }) };
+  const store = { read: async () => stored, write: vi.fn(async (_id: string, value: Record<string, unknown>) => { stored = value; }) };
   const onChanged = vi.fn();
   const call = (method: string, body = '', current = true) => handleGhostModelsRequest({
     ghostId: 'gate', method, readBodyText: async () => body, isCurrent: () => current, needs: () => needs, store, onChanged,

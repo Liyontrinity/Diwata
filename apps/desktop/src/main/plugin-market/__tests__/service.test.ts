@@ -1410,8 +1410,8 @@ describe('PluginMarketService migration and defaultInstall', () => {
       hostModelRouting: { protocols: ['anthropic-messages'], providers: ['byok'] } };
     let publishedAvailability: Record<string, unknown> = { harnesses: [basePublication] };
     const store = {
-      read: () => publishedAvailability,
-      write: (_id: string, value: Record<string, unknown>) => { publishedAvailability = value; },
+      read: async () => publishedAvailability,
+      write: async (_id: string, value: Record<string, unknown>) => { publishedAvailability = value; },
     };
     try {
       const { projectGhostForRenderer } = createGhostProductionCallbacks<{

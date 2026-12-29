@@ -7,7 +7,7 @@ const available = { id: 'dsh', available: true, version: '0.2.2' };
 
 function setup(harnesses: typeof declared | undefined | null, initial: Record<string, unknown> = {}) {
   let stored = initial;
-  const store = { read: () => stored, write: vi.fn((_id: string, value: Record<string, unknown>) => { stored = value; }) };
+  const store = { read: async () => stored, write: vi.fn(async (_id: string, value: Record<string, unknown>) => { stored = value; }) };
   const onChanged = vi.fn();
   const call = async (method: string, body = '', current = true) => {
     const result = await handleGhostHarnessesRequest({
@@ -42,7 +42,7 @@ describe('handleGhostHarnessesRequest', () => {
     const { call, store } = setup(declared);
     const enabled = { ...available, reportsUsage: true };
     await call('PUT', JSON.stringify({ harnesses: [{ ...enabled, usage: { balances: [{ amount: '123' }] } }] }));
-    expect(store.read()).toEqual({ harnesses: [enabled] });
+    expect(await store.read()).toEqual({ harnesses: [enabled] });
     await call('PUT', JSON.stringify({ harnesses: [available] }));
     expect((await call('GET')).body).toEqual({ harnesses: [available] });
   });

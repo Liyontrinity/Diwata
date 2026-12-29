@@ -22,6 +22,7 @@ import { createGhostKvStore } from '../../../desktop/src/main/cindy-brain/ghostK
 import { obtainGhostInstallConsent } from '../../../desktop/src/main/cindy-brain/ghostInstallConsent.ts';
 import { createGhostPageHandler } from '../../../desktop/src/main/cindy-brain/runtime/ghostPageHandler.ts';
 import { handleGhostHarnessesRequest } from '../../../desktop/src/main/cindy-brain/runtime/ghostHarnessesEndpoint.ts';
+import { adaptLegacyEndpointStore } from '../../../desktop/src/main/cindy-brain/ghostAsyncKv.ts';
 import {
   configurePluginHarnessRegistry,
   getPluginHarnessRegistry,
@@ -206,7 +207,7 @@ test('Host /harnesses endpoint, plugin harness registry, and raw-stdio spawnHarn
     ghostHarnessesHandler: (input) => handleGhostHarnessesRequest({
       ...input,
       declared: () => ghost.manifest.harnesses,
-      store: harnessesStore,
+      store: adaptLegacyEndpointStore(harnessesStore),
       onChanged: () => reconcilePluginHarnesses([ghost]),
     }),
     log: { info() {}, warn() {}, error() {} },

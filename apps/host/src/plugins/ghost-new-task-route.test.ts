@@ -6,6 +6,7 @@ import test, { type TestContext } from 'node:test';
 import type { ProviderView } from '@cindy/model-providers';
 import { writeTestCindyPackage } from '../../../desktop/src/main/cindy-brain/__tests__/cindyPackageFixture.ts';
 import { createGhostKvStore } from '../../../desktop/src/main/cindy-brain/ghostKvStore.ts';
+import { adaptLegacyEndpointStore } from '../../../desktop/src/main/cindy-brain/ghostAsyncKv.ts';
 import { createGhostNewTaskRouter } from '../../../desktop/src/main/cindy-brain/ghostNewTaskRouteCore.ts';
 import { publishedRouteModelsForGhost } from '../../../desktop/src/main/cindy-brain/ghostRuntimeQueriesCore.ts';
 import { handleGhostModelsRequest } from '../../../desktop/src/main/cindy-brain/runtime/ghostModelsEndpoint.ts';
@@ -199,7 +200,7 @@ async function installAndPublish(t: TestContext) {
   const id = installedGhostStoragePart(installed.ghost);
   const store = createGhostKvStore({ getRootDir: () => path.join(profile, 'ghost-published-models'), log: { warn() {} } });
   const published = await handleGhostModelsRequest({ ghostId: id, method: 'PUT', isCurrent: () => true,
-    readBodyText: async () => JSON.stringify({ models }), needs: () => installed.ghost.manifest.models, store, onChanged() {} });
+    readBodyText: async () => JSON.stringify({ models }), needs: () => installed.ghost.manifest.models, store: adaptLegacyEndpointStore(store), onChanged() {} });
   assert.equal(published.status, 200);
   return { manager, store, approval: installed.ghost.approval, profile };
 }

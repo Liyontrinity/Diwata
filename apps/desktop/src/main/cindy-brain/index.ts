@@ -634,6 +634,7 @@ import {
 } from './runtime/electronSandboxAdapter.js';
 import { CURRENT_CINDY_REGION } from '../../shared/brandRegion.js';
 import { createGhostKvStore, type GhostKvStore } from './ghostKvStore.js';
+import { adaptLegacyEndpointStore } from './ghostAsyncKv.js';
 import { createSettingsFileStore } from '../app-settings/settingsFileStore.js';
 import { createDesktopGhostUninstallDataCleanup } from './ghostUninstallData.desktop.js';
 import { ghostUninstallPackageOptions, runGhostUninstall, runGhostUninstallInApprovalLock, type GhostUninstallLedgerCompletion, type GhostUninstallOptions } from './ghostUninstallCore.js';
@@ -10203,7 +10204,7 @@ export function registerGhostIpc(
     return handleGhostModelsRequest({
       ghostId, method, readBodyText, isCurrent,
       needs: () => (ghost ? ghost.manifest.models : null),
-      store: publishedModelsStore(),
+      store: adaptLegacyEndpointStore(publishedModelsStore()),
       onChanged: () => broadcastGhostsChanged(getGhostManager().list()),
     });
   });
@@ -10212,7 +10213,7 @@ export function registerGhostIpc(
     return handleGhostHarnessesRequest({
       ghostId, method, readBodyText, isCurrent,
       declared: () => (ghost ? ghost.manifest.harnesses : null),
-      store: publishedHarnessesStore(),
+      store: adaptLegacyEndpointStore(publishedHarnessesStore()),
       onChanged: (previous, current) => {
         reconcilePluginHarnesses();
         if (ghost && isByokAcpBridgeManifest(ghost.manifest)

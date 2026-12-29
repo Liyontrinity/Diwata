@@ -1,8 +1,8 @@
 import { parseGhostPublishedModels, type GhostModelsNeeds } from '@cindy/plugin-protocol';
 
 export interface GhostModelsEndpointStore {
-  read(ghostId: string): Record<string, unknown>;
-  write(ghostId: string, value: Record<string, unknown>): void;
+  read(ghostId: string): Promise<Record<string, unknown>>;
+  write(ghostId: string, value: Record<string, unknown>): Promise<void>;
 }
 
 const json = (status: number, value: unknown) => ({ status, body: JSON.stringify(value) });
@@ -20,7 +20,7 @@ export async function handleGhostModelsRequest(args: {
   if (!args.isCurrent()) return { status: 403 };
   const needs = args.needs();
   if (needs === null) return { status: 404 };
-  if (method === 'GET') return json(200, { models: store.read(ghostId).models ?? [] });
+  if (method === 'GET') return json(200, { models: (await store.read(ghostId)).models ?? [] });
   if (method !== 'PUT') return { status: 405 };
   if (!needs) return json(403, { error: 'Declare "models" in ghost.json before publishing models' });
   let raw: unknown;
@@ -32,9 +32,9 @@ export async function handleGhostModelsRequest(args: {
   if (!args.isCurrent()) return { status: 403 };
   const parsed = parseGhostPublishedModels(raw, needs.types);
   if (!parsed.ok) return json(400, { error: parsed.reason });
-  const changed = JSON.stringify(store.read(ghostId).models ?? []) !== JSON.stringify(parsed.models);
+  const changed = JSON.stringify((await store.read(ghostId)).models ?? []) !== JSON.stringify(parsed.models);
   if (changed) {
-    store.write(ghostId, { models: parsed.models });
+    await store.write(ghostId, { models: parsed.models });
     args.onChanged();
   }
   return json(200, { models: parsed.models, skipped: parsed.skipped });

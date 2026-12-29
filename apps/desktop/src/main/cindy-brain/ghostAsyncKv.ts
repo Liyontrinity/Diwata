@@ -65,3 +65,25 @@ export function adaptLegacyGhostKvStore(legacy: {
     },
   };
 }
+
+/**
+ * Async adapter for endpoint stores (read/write pattern used by model/harnesses handlers).
+ */
+export interface AsyncEndpointStore {
+  read(ghostId: string): Promise<Record<string, unknown>>;
+  write(ghostId: string, value: Record<string, unknown>): Promise<void>;
+}
+
+export function adaptLegacyEndpointStore(legacy: {
+  read(instanceKey: string): Record<string, unknown>;
+  write(instanceKey: string, value: Record<string, unknown>): void;
+}): AsyncEndpointStore {
+  return {
+    async read(ghostId: string): Promise<Record<string, unknown>> {
+      return legacy.read(ghostId);
+    },
+    async write(ghostId: string, value: Record<string, unknown>): Promise<void> {
+      legacy.write(ghostId, value);
+    },
+  };
+}
