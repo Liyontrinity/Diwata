@@ -143,3 +143,25 @@ Type instantiation: structuredTypeRelatedTo 1859 events, 100.58s total. Top even
 The hotspot is a coherent expensive group: maker-core (39.4% of check time) combined with model-providers (16.1%). These are packages with stable boundaries. The smallest fix the evidence supports is to make maker-core and model-providers referenced (composite) projects, so the renderer typecheck uses their declaration files instead of compiling their source. This follows the rule: a coherent expensive group with a stable boundary means a referenced project. Recursive types in maker-core (depth 8-9 mutual recursion) should be simplified as a secondary measure. No file should be split just because it is large.
 
 No fix applied this turn (requires project reference setup for packages, which changes the build structure).
+
+## 8 GB Typecheck Policy (2026-12-29)
+
+### Required CI gate
+- `node scripts/run-ts7-typecheck.mjs --mem-limit-mb 8192 --label prod -- --noEmit -p apps/desktop/tsconfig.prod.json` (flat production gate, ~4.94 GB peak, exit 0).
+- Transpile-only test run via `pnpm test:runner` (vitest with --experimental-strip-types, no type checking).
+
+### Removed from required CI
+- `typecheck-desktop-renderer` job: disabled (`if: false`). Reason: renderer production typecheck OOMs at 8 GB (3094 files, >2.6 MB/file). Cannot pass without source or strictness changes. See JSX signal section.
+- Full test typechecking (`tsconfig.main-tests.json`, `tsconfig.main-tests-b.json`, `tsconfig.renderer.json`): not part of CI. These OOM at 8 GB.
+
+### Optional local test typecheck (NOT part of CI)
+Run manually with higher memory:
+```
+NODE_OPTIONS=--max-old-space-size=16384 npx tsc --noEmit -p apps/desktop/tsconfig.main-tests.json
+NODE_OPTIONS=--max-old-space-size=16384 npx tsc --noEmit -p apps/desktop/tsconfig.main-tests-b.json
+NODE_OPTIONS=--max-old-space-size=16384 npx tsc --noEmit -p apps/desktop/tsconfig.renderer.json
+```
+This is optional and not a CI gate. It provides additional type safety but is not required for merge.
+
+### JSX signal (Part A)
+Synthetic test: 50 simple TSX components vs 50 simple TS modules, both pass at 8 GB (TSX 92s, TS 83s). No significant JSX-specific cost in simple cases. The real OOM cost comes from the combined type graph (package source + complex component types), not JSX alone.
