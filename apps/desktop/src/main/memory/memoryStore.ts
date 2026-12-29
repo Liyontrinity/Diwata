@@ -13,6 +13,16 @@ import { withLock } from '../locking/crossProcessLock.js';
 
 export type MemoryKind = 'working' | 'episodic' | 'semantic';
 
+export type MemorySourceType =
+  | 'user-statement'
+  | 'conversation'
+  | 'tool-result'
+  | 'file'
+  | 'system-inference'
+  | 'unknown';
+
+export type MemoryEvidenceStatus = 'supported' | 'unverified' | 'unsupported';
+
 export const MEMORY_WORKING_MAX_COUNT = 100;
 export const MEMORY_EPISODIC_MAX_COUNT = 1000;
 export const MEMORY_SEMANTIC_MAX_COUNT = 5000;
@@ -29,6 +39,16 @@ export interface MemoryRecord {
   updatedAt: string;
   expiresAt: string | null;
   source: string;
+  // provenance (AEGIS)
+  sourceId: string;
+  sourceType: MemorySourceType;
+  originalReference: string | null;
+  confidence: number;
+  evidenceStatus: MemoryEvidenceStatus;
+  retracted: boolean;
+  deleted: boolean;
+  version: number;
+  supersedes: string | null;
 }
 
 export interface PutInput {
@@ -38,6 +58,15 @@ export interface PutInput {
   tags?: string[];
   expiresAt?: string | null;
   source?: string;
+  sourceId?: string;
+  sourceType?: MemorySourceType;
+  originalReference?: string | null;
+  confidence?: number;
+  evidenceStatus?: MemoryEvidenceStatus;
+  retracted?: boolean;
+  deleted?: boolean;
+  version?: number;
+  supersedes?: string | null;
 }
 
 export interface QueryFilter {
@@ -77,19 +106,63 @@ function isKind(v: unknown): v is MemoryKind {
   return v === 'working' || v === 'episodic' || v === 'semantic';
 }
 
-function isRecord(v: unknown): v is MemoryRecord {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
-  const r = v as Record<string, unknown>;
+function isSourceType(v: unknown): v is MemorySourceType {
   return (
-    typeof r.id === 'string' &&
-    isKind(r.kind) &&
-    typeof r.createdAt === 'string' &&
-    typeof r.updatedAt === 'string' &&
-    (r.expiresAt === null || typeof r.expiresAt === 'string') &&
-    typeof r.source === 'string' &&
-    Array.isArray(r.tags) &&
-    r.tags.every((t) => typeof t === 'string')
+    v === 'user-statement' ||
+    v === 'conversation' ||
+    v === 'tool-result' ||
+    v === 'file' ||
+    v === 'system-inference' ||
+    v === 'unknown'
   );
+}
+
+function isEvidenceStatus(v: unknown): v is MemoryEvidenceStatus {
+  return v === 'supported' || v === 'unverified' || v === 'unsupported';
+}
+
+// Normalize a parsed JSON object into a MemoryRecord, filling provenance
+// defaults for records written before the provenance schema existed. Returns
+// null when the object is not a usable memory record.
+function parseRecord(v: unknown): MemoryRecord | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const r = v as Record<string, unknown>;
+  if (typeof r.id !== 'string' || !isKind(r.kind)) return null;
+  if (typeof r.createdAt !== 'string' || typeof r.updatedAt !== 'string') return null;
+  if (!(r.expiresAt === null || typeof r.expiresAt === 'string')) return null;
+  if (typeof r.source !== 'string') return null;
+  if (!Array.isArray(r.tags) || !r.tags.every((t) => typeof t === 'string')) return null;
+
+  const sourceType: MemorySourceType = isSourceType(r.sourceType) ? r.sourceType : 'unknown';
+  const confidence =
+    typeof r.confidence === 'number' && Number.isFinite(r.confidence)
+      ? Math.max(0, Math.min(1, r.confidence))
+      : sourceType === 'unknown'
+        ? 0.3
+        : 0.5;
+  const evidenceStatus: MemoryEvidenceStatus = isEvidenceStatus(r.evidenceStatus)
+    ? r.evidenceStatus
+    : 'unverified';
+
+  return {
+    id: r.id,
+    kind: r.kind,
+    content: r.content,
+    tags: [...r.tags],
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+    expiresAt: r.expiresAt as string | null,
+    source: r.source,
+    sourceId: typeof r.sourceId === 'string' && r.sourceId.length > 0 ? r.sourceId : r.source,
+    sourceType,
+    originalReference: typeof r.originalReference === 'string' ? r.originalReference : null,
+    confidence,
+    evidenceStatus,
+    retracted: r.retracted === true,
+    deleted: r.deleted === true,
+    version: typeof r.version === 'number' && Number.isFinite(r.version) ? r.version : 1,
+    supersedes: typeof r.supersedes === 'string' ? r.supersedes : null,
+  };
 }
 
 function capFor(kind: MemoryKind): number {
@@ -158,11 +231,12 @@ export function createMemoryStore(options: CreateMemoryStoreOptions): MemoryStor
         await quarantine(file);
         return [];
       }
-      if (!isRecord(parsed) || parsed.kind !== kind) {
+      const rec = parseRecord(parsed);
+      if (!rec || rec.kind !== kind) {
         await quarantine(file);
         return [];
       }
-      out.push(parsed);
+      out.push(rec);
     }
     return out;
   }
@@ -223,6 +297,15 @@ export function createMemoryStore(options: CreateMemoryStoreOptions): MemoryStor
           updatedAt: iso,
           expiresAt: input.expiresAt === undefined ? (existing?.expiresAt ?? null) : input.expiresAt,
           source: input.source ?? existing?.source ?? '',
+          sourceId: input.sourceId ?? existing?.sourceId ?? (input.source ?? existing?.source ?? ''),
+          sourceType: input.sourceType ?? existing?.sourceType ?? 'unknown',
+          originalReference: input.originalReference === undefined ? (existing?.originalReference ?? null) : input.originalReference,
+          confidence: input.confidence === undefined ? (existing?.confidence ?? 0.3) : Math.max(0, Math.min(1, input.confidence)),
+          evidenceStatus: input.evidenceStatus ?? existing?.evidenceStatus ?? 'unverified',
+          retracted: input.retracted === undefined ? (existing?.retracted ?? false) : input.retracted,
+          deleted: input.deleted === undefined ? (existing?.deleted ?? false) : input.deleted,
+          version: input.version === undefined ? (existing ? existing.version + 1 : 1) : input.version,
+          supersedes: input.supersedes === undefined ? (existing?.supersedes ?? null) : input.supersedes,
         };
         records.set(id, record);
         await persist();
@@ -376,4 +459,152 @@ export async function migrateLegacyMemory(options: MigrateLegacyMemoryOptions): 
     // ignore
   }
   return { migrated };
+}
+
+// Provenance schema migration for the unified memory store (AEGIS).
+//
+// Adds the provenance fields to records written before the schema existed.
+// Safe, idempotent, restartable: a backup is created once, records already
+// carrying sourceType are left untouched, and rollback restores from backup.
+
+export interface MigrateProvenanceOptions {
+  dir: string;
+  backupDir?: string;
+  now?: () => number;
+}
+
+export interface MigrateProvenanceResult {
+  migrated: number;
+  backedUp: boolean;
+  backupDir: string;
+}
+
+const PROVENANCE_BACKUP_SUFFIX = '.pre-provenance';
+
+export async function migrateProvenance(
+  options: MigrateProvenanceOptions,
+): Promise<MigrateProvenanceResult> {
+  const dir = options.dir;
+  const backupDir = options.backupDir ?? `${dir}${PROVENANCE_BACKUP_SUFFIX}`;
+  let migrated = 0;
+  let backedUp = false;
+
+  await fs.mkdir(dir, { recursive: true });
+
+  // Create backup once (do not overwrite an existing backup).
+  let needBackup = false;
+  for (const kind of ALL_KINDS) {
+    try {
+      await fs.access(kindFile(dir, kind));
+      needBackup = true;
+      break;
+    } catch {
+      // no file
+    }
+  }
+  try {
+    await fs.access(indexFile(dir));
+    needBackup = true;
+  } catch {
+    // no index
+  }
+
+  if (needBackup) {
+    try {
+      await fs.access(backupDir);
+    } catch {
+      await fs.mkdir(backupDir, { recursive: true });
+      for (const kind of ALL_KINDS) {
+        try {
+          await fs.copyFile(kindFile(dir, kind), path.join(backupDir, `${kind}.jsonl`));
+        } catch {
+          // ignore missing
+        }
+      }
+      try {
+        await fs.copyFile(indexFile(dir), path.join(backupDir, 'index.json'));
+      } catch {
+        // ignore
+      }
+      backedUp = true;
+    }
+  }
+
+  for (const kind of ALL_KINDS) {
+    const file = kindFile(dir, kind);
+    let text: string;
+    try {
+      text = await fs.readFile(file, 'utf8');
+    } catch {
+      continue;
+    }
+    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+    const out: string[] = [];
+    for (const line of lines) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(line);
+      } catch {
+        // leave corrupt lines untouched (quarantine handled by store)
+        out.push(line);
+        continue;
+      }
+      const rec = parseRecord(parsed);
+      if (!rec) {
+        out.push(line);
+        continue;
+      }
+      // Already migrated if sourceType present in original
+      const raw = parsed as Record<string, unknown>;
+      const wasMigrated = isSourceType(raw.sourceType);
+      if (!wasMigrated) migrated += 1;
+      out.push(JSON.stringify(rec));
+    }
+    await atomicWrite(file, out.length > 0 ? out.join('\n') + '\n' : '');
+  }
+
+  // Rebuild index to match
+  try {
+    const allIds: string[] = [];
+    for (const kind of ALL_KINDS) {
+      const file = kindFile(dir, kind);
+      let text = '';
+      try {
+        text = await fs.readFile(file, 'utf8');
+      } catch {
+        continue;
+      }
+      for (const line of text.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        try {
+          const r = JSON.parse(line) as { id?: string };
+          if (typeof r.id === 'string') allIds.push(r.id);
+        } catch {
+          // ignore
+        }
+      }
+    }
+    await atomicWrite(indexFile(dir), JSON.stringify({ version: 1, ids: allIds }, null, 2));
+  } catch {
+    // ignore
+  }
+
+  return { migrated, backedUp, backupDir };
+}
+
+export async function rollbackProvenanceMigration(options: MigrateProvenanceOptions): Promise<void> {
+  const dir = options.dir;
+  const backupDir = options.backupDir ?? `${dir}${PROVENANCE_BACKUP_SUFFIX}`;
+  for (const kind of ALL_KINDS) {
+    try {
+      await fs.copyFile(path.join(backupDir, `${kind}.jsonl`), kindFile(dir, kind));
+    } catch {
+      // ignore
+    }
+  }
+  try {
+    await fs.copyFile(path.join(backupDir, 'index.json'), indexFile(dir));
+  } catch {
+    // ignore
+  }
 }
