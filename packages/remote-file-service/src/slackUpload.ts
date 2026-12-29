@@ -1,7 +1,6 @@
 import { constants, promises as fs } from 'node:fs';
 import type { BigIntStats } from 'node:fs';
 import path from 'node:path';
-import mime from 'mime';
 
 export type SlackUploadFetch = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -80,7 +79,11 @@ export async function postSlackFile(
     redirect: 'error',
     credentials: 'omit',
     headers: {
-      'Content-Type': mime.getType(file) ?? 'application/octet-stream',
+      'Content-Type': (function mimeForPath(p: string): string {
+        const ext = (p.split('.').pop() || '').toLowerCase();
+        const map: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', txt: 'text/plain', json: 'application/json', csv: 'text/csv', mp4: 'video/mp4', mp3: 'audio/mpeg' };
+        return map[ext] ?? 'application/octet-stream';
+      })(file),
       'Content-Length': String(bytes.length),
     },
     body: bytes,
