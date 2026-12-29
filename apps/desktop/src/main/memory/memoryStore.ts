@@ -75,6 +75,39 @@ export interface QueryFilter {
   tagMode?: 'all' | 'any';
 }
 
+export interface MemorySearchOptions {
+  permissions?: string[];
+  includeSuperseded?: boolean;
+  includeDeleted?: boolean;
+  includeRetracted?: boolean;
+  limit?: number;
+}
+
+export interface MemoryPermissionDecision {
+  allowed: boolean;
+  reason?: string;
+}
+
+export interface MemorySearchResult {
+  record: MemoryRecord;
+  provenance: {
+    sourceId: string;
+    sourceType: MemorySourceType;
+    confidence: number;
+    evidenceStatus: MemoryEvidenceStatus;
+    createdAt: string;
+    updatedAt: string;
+    originalReference: string | null;
+    version: number;
+    supersedes: string | null;
+  };
+  permission: MemoryPermissionDecision;
+  confidence: number;
+  lifecycle: { retracted: boolean; deleted: boolean; superseded: boolean };
+  evidence: { status: MemoryEvidenceStatus; originalReference: string | null; confidence: number };
+  score: number;
+}
+
 export interface CreateMemoryStoreOptions {
   dir: string;
   now?: () => number;
@@ -87,6 +120,7 @@ export interface MemoryStore {
   put(input: PutInput): Promise<MemoryRecord>;
   get(id: string): Promise<MemoryRecord | null>;
   query(filter?: QueryFilter): Promise<MemoryRecord[]>;
+  search(query?: string, options?: MemorySearchOptions): Promise<MemorySearchResult[]>;
   forget(id: string): Promise<boolean>;
   prune(): Promise<{ removed: number }>;
   reload(): Promise<number>;
@@ -314,6 +348,86 @@ export function createMemoryStore(options: CreateMemoryStoreOptions): MemoryStor
     },
     async get(id) {
       return withStoreLock(async () => records.get(id) ?? null);
+    },
+    async search(query, options) {
+      return withStoreLock(async () => {
+        const perms = options?.permissions ?? ['read_local_files'];
+        const allowed = perms.includes('read_local_files');
+        const includeSuperseded = options?.includeSuperseded === true;
+        const includeDeleted = options?.includeDeleted === true;
+        const includeRetracted = options?.includeRetracted === true;
+        const limit = options?.limit ?? 50;
+
+        const supersededIds = new Set<string>();
+        for (const r of records.values()) {
+          if (r.supersedes) supersededIds.add(r.supersedes);
+        }
+
+        const qTokens = (query ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+        const results: MemorySearchResult[] = [];
+        const nowMs = now();
+        for (const r of records.values()) {
+          if (r.deleted && !includeDeleted) continue;
+          if (r.retracted && !includeRetracted) continue;
+          const isSuperseded = supersededIds.has(r.id);
+          if (isSuperseded && !includeSuperseded) continue;
+
+          const permDecision: MemoryPermissionDecision = allowed
+            ? { allowed: true }
+            : { allowed: false, reason: 'permission_denied' };
+          if (!permDecision.allowed) continue;
+
+          const haystack = (typeof r.content === 'string' ? r.content : JSON.stringify(r.content)) + ' ' + r.tags.join(' ');
+          const hay = haystack.toLowerCase();
+          let relevance = 1;
+          if (qTokens.length > 0) {
+            const hits = qTokens.filter((t) => hay.includes(t)).length;
+            relevance = hits / qTokens.length;
+            if (relevance === 0) continue;
+          }
+
+          const sourceWeights: Record<MemorySourceType, number> = {
+            'user-statement': 1.0,
+            file: 0.9,
+            'tool-result': 0.85,
+            conversation: 0.75,
+            'system-inference': 0.4,
+            unknown: 0.2,
+          };
+          const evidenceWeights: Record<MemoryEvidenceStatus, number> = {
+            supported: 1.0,
+            unverified: 0.7,
+            unsupported: 0.3,
+          };
+          const provenanceWeight = sourceWeights[r.sourceType] * evidenceWeights[r.evidenceStatus];
+          const ageMs = Math.max(0, nowMs - new Date(r.updatedAt).getTime());
+          const recency = 1 / (1 + ageMs / (30 * 24 * 60 * 60 * 1000));
+          const conf = Math.max(0.01, r.confidence);
+          const score = relevance * provenanceWeight * conf * recency;
+
+          results.push({
+            record: r,
+            provenance: {
+              sourceId: r.sourceId,
+              sourceType: r.sourceType,
+              confidence: r.confidence,
+              evidenceStatus: r.evidenceStatus,
+              createdAt: r.createdAt,
+              updatedAt: r.updatedAt,
+              originalReference: r.originalReference,
+              version: r.version,
+              supersedes: r.supersedes,
+            },
+            permission: permDecision,
+            confidence: r.confidence,
+            lifecycle: { retracted: r.retracted, deleted: r.deleted, superseded: isSuperseded },
+            evidence: { status: r.evidenceStatus, originalReference: r.originalReference, confidence: r.confidence },
+            score,
+          });
+        }
+        results.sort((a, b) => (b.score - a.score) || (a.record.updatedAt < b.record.updatedAt ? 1 : -1));
+        return results.slice(0, limit);
+      });
     },
     async query(filter) {
       return withStoreLock(async () => {

@@ -73,6 +73,99 @@ describe('provenance schema', () => {
   });
 });
 
+
+describe('provenance search', () => {
+  it('returns provenance, permission, confidence, lifecycle, evidence', async () => {
+    const store = createMemoryStore({ dir, now: () => 1000 });
+    await store.put({ kind: 'semantic', content: 'hello world', sourceType: 'user-statement', confidence: 0.9, evidenceStatus: 'supported' });
+    const res = await store.search('hello', { permissions: ['read_local_files'] });
+    expect(res.length).toBe(1);
+    expect(res[0].provenance.sourceType).toBe('user-statement');
+    expect(res[0].permission.allowed).toBe(true);
+    expect(res[0].confidence).toBe(0.9);
+    expect(res[0].lifecycle.deleted).toBe(false);
+    expect(res[0].evidence.status).toBe('supported');
+    expect(res[0].score).toBeGreaterThan(0);
+  });
+
+  it('conflicting sources: user-statement ranks above system-inference', async () => {
+    const store = createMemoryStore({ dir, now: () => 1000 });
+    await store.put({ id: 'u', kind: 'semantic', content: 'the sky is blue', sourceType: 'user-statement', confidence: 0.9, evidenceStatus: 'supported' });
+    await store.put({ id: 'i', kind: 'semantic', content: 'the sky is blue', sourceType: 'system-inference', confidence: 0.9, evidenceStatus: 'supported' });
+    const res = await store.search('sky blue');
+    expect(res[0].record.id).toBe('u');
+  });
+
+  it('low-confidence inference ranks below supported fact', async () => {
+    const store = createMemoryStore({ dir, now: () => 1000 });
+    await store.put({ id: 'f', kind: 'semantic', content: 'water is wet', sourceType: 'user-statement', confidence: 0.95, evidenceStatus: 'supported' });
+    await store.put({ id: 'g', kind: 'semantic', content: 'water is wet', sourceType: 'system-inference', confidence: 0.2, evidenceStatus: 'unsupported' });
+    const res = await store.search('water wet');
+    expect(res[0].record.id).toBe('f');
+  });
+
+  it('deleted source does not appear', async () => {
+    const store = createMemoryStore({ dir, now: () => 1000 });
+    await store.put({ id: 'd', kind: 'semantic', content: 'secret', deleted: true });
+    const res = await store.search('secret');
+    expect(res.map((r) => r.record.id)).not.toContain('d');
+  });
+
+  it('retracted source does not appear', async () => {
+    const store = createMemoryStore({ dir, now: () => 1000 });
+    await store.put({ id: 'r', kind: 'semantic', content: 'retracted fact', retracted: true });
+    const res = await store.search('retracted');
+    expect(res.map((r) => r.record.id)).not.toContain('r');
+  });
+
+  it('permission-restricted source does not appear', async () => {
+    const store = createMemoryStore({ dir, now: () => 1000 });
+    await store.put({ id: 'p', kind: 'semantic', content: 'restricted', sourceType: 'file' });
+    const res = await store.search('restricted', { permissions: [] });
+    expect(res.length).toBe(0);
+  });
+
+  it('superseded version not returned by default, reachable explicitly', async () => {
+    const store = createMemoryStore({ dir, now: () => 1000 });
+    await store.put({ id: 'old', kind: 'semantic', content: 'v1', version: 1 });
+    await store.put({ id: 'new', kind: 'semantic', content: 'v2', version: 2, supersedes: 'old' });
+    const def = await store.search('v');
+    expect(def.map((r) => r.record.id)).not.toContain('old');
+    const inc = await store.search('v', { includeSuperseded: true });
+    expect(inc.map((r) => r.record.id)).toContain('old');
+  });
+
+  it('duplicate records do not inflate trust via retrieval', async () => {
+    const store = createMemoryStore({ dir, now: () => 1000 });
+    await store.put({ id: 'a', kind: 'semantic', content: 'dup fact', sourceType: 'user-statement', confidence: 0.8 });
+    await store.put({ id: 'b', kind: 'semantic', content: 'dup fact', sourceType: 'user-statement', confidence: 0.8 });
+    const res = await store.search('dup fact');
+    expect(res[0].score).toBe(res[1].score);
+  });
+
+  it('stale record (old updatedAt) ranks below fresh', async () => {
+    let clock = 1000;
+    const now = () => clock;
+    const store = createMemoryStore({ dir, now });
+    clock = 0;
+    await store.put({ id: 'old', kind: 'semantic', content: 'stale claim', sourceType: 'user-statement', confidence: 0.8 });
+    clock = 1000;
+    await store.put({ id: 'fresh', kind: 'semantic', content: 'stale claim', sourceType: 'user-statement', confidence: 0.8 });
+    const res = await store.search('stale claim');
+    expect(res[0].record.id).toBe('fresh');
+  });
+
+  it('inferred memory stays visibly separate from supplied fact', async () => {
+    const store = createMemoryStore({ dir, now: () => 1000 });
+    await store.put({ id: 'f', kind: 'semantic', content: 'x', sourceType: 'user-statement' });
+    await store.put({ id: 'i', kind: 'semantic', content: 'x', sourceType: 'system-inference' });
+    const res = await store.search('x');
+    const inferred = res.find((r) => r.record.id === 'i')!;
+    expect(inferred.provenance.sourceType).toBe('system-inference');
+    expect(inferred.score).toBeLessThan(res.find((r) => r.record.id === 'f')!.score);
+  });
+});
+
 describe('migration', () => {
   it('migrateProvenance adds fields and preserves ids/counts', async () => {
     const storeDir = path.join(dir, 'mem');
