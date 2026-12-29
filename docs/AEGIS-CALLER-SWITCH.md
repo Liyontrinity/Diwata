@@ -38,3 +38,28 @@
 - After migration, callers should instantiate legacy stores with `readOnly: true` (or remove them) so no write path reaches them.
 EOF
 echo done
+## Legacy ghost-KV status (frozen for this milestone)
+
+Legacy ghost KV is a temporary, protocol-only path. It is NOT retired and NOT fully migrated.
+
+Components that still depend on legacy ghost KV (production callers):
+- apps/host/src/plugins/runtime.ts (kv, models, harnesses stores)
+- apps/host/src/plugins/authorization.ts
+- apps/desktop/src/main/cindy-brain/index.ts (ghostKv, ghostSetupKvStore)
+- apps/desktop/src/main/cindy-brain/ghostUninstallData.desktop.ts
+- apps/desktop/src/main/cindy-brain/ghostUninstallDataCore.ts
+- apps/desktop/src/main/cindy-brain/mailCards.ts
+- apps/desktop/src/main/cindy-brain/pluginSetupService.ts
+- apps/desktop/src/main/cindy-brain/storageProviders.ts
+- apps/desktop/src/main/cindy-brain/runtime/electronSandboxAdapter.ts
+- apps/desktop/src/main/cindy-brain/runtime/ghostKvEndpoint.ts
+- apps/desktop/src/main/cindy-brain/runtime/ghostPageHandler.ts
+- apps/desktop/src/main/cindy-brain/runtime/ghostOauthEndpoint.ts
+- apps/desktop/src/main/cindy-brain/runtime/ghostSecretsEndpoint.ts
+- apps/desktop/src/main/cindy-brain/runtime/ghostConnectionsEndpoint.ts
+
+Rules:
+- This path is temporary and protocol-only. It must not gain new features.
+- Settings code must never regain its write interface (PluginSettingsStore stays read-only).
+- It will be replaced by an async key-value contract with compatibility tests in a separate milestone.
+- Do not describe it as retired.
