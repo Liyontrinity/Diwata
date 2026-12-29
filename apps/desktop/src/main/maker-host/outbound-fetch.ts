@@ -501,13 +501,13 @@ async function guardedOutboundFetch(
         : {}),
     ...(proxy
       ? {
-          dispatcherFactory: ({ url: guardedUrl, pinned }) =>
+          dispatcherFactory: ({ url: guardedUrl, pinned }: any) =>
             createPinnedProxyDispatcher(proxy, guardedUrl, pinned.addresses, beforeDispatch, signal, dispatchGate),
         }
       : {}),
     beforeDispatch,
     ...(dispatchGate ? { dispatchGate } : {}),
-  });
+   } as any);
 }
 
 interface OriginRoutingDispatcher extends Dispatcher {

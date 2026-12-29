@@ -10,6 +10,7 @@
 
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
+import type { CreateIncidentInput } from '../incident-management/incidentStore.js';
 
 export type HealthStatus = 'ok' | 'degraded' | 'failed';
 
@@ -40,7 +41,7 @@ export interface HealthReport {
 }
 
 export interface IncidentStoreLike {
-  createIncident: (input: Record<string, unknown>) => Promise<unknown>;
+  createIncident: (input: CreateIncidentInput) => Promise<unknown>;
 }
 
 export interface RunStartupHealthOptions {

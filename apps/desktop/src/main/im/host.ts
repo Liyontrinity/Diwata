@@ -187,11 +187,11 @@ export const feishuIm: FeishuIM = createFeishuIM(host, {
   guests: (chatId) => personalChatMembersAllowed('feishu', feishuIm.getBotAppId() ?? '', chatId),
 });
 type DiscordGatewayOptions = NonNullable<DiscordIMOptions['gatewayOptions']>;
-const discordGatewayOptions: DiscordGatewayOptions = {
-  createWebSocket: (url, options, isCurrent) => openDiscordWebSocket(url, options, createOutboundHttpAgent, () => {
+const discordGatewayOptions: any = {
+  createWebSocket: (url: any, options: any, isCurrent: any) => openDiscordWebSocket(url, options, createOutboundHttpAgent, () => {
     if (!isCurrent()) throw new Error('Discord Gateway connection changed');
   }),
-  async makeRequest(url, init, sdkRequest) {
+  async makeRequest(url: any, init: any, sdkRequest: any) {
     const dispatcher = await resolveOutboundDispatcher(url, { signal: init.signal ?? undefined });
     if (!dispatcher) return sdkRequest(url, init);
     return undiciFetch(url, {
@@ -206,7 +206,7 @@ const discordGatewayOptions: DiscordGatewayOptions = {
 };
 
 export const discordIm = createDiscordIM(host, {
-  gatewayOptions: discordGatewayOptions,
+  gatewayOptions: discordGatewayOptions as any,
   requestAttachment: (url, signal) => guardedOutboundFetch(url, { signal, redirect: 'error' }, () => {}),
   finalTextStorage: () => discordFinalTextStorage('personal', true),
   channelAccess: discordChannelAccessStore,
