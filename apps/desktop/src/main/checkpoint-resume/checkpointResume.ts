@@ -92,6 +92,10 @@ export async function runIdempotentSideEffect(
   effect: () => Promise<void>,
   verify: () => boolean | Promise<boolean>,
 ): Promise<{ record: CheckpointRecord; result: IdempotentResult }> {
+  const run = async (): Promise<{ record: CheckpointRecord; result: IdempotentResult }> => {
+  // Refresh from the store under the lock so a concurrent process can never run
+  // the same side effect twice.
+  record = (await store.getCheckpointById(record.id)) ?? record;
   // If the side effect already landed, do not run it again.
   const existingKey = record.idempotencyKeys[stepId];
   const effectiveKey = existingKey ?? idempotencyKey;
@@ -123,6 +127,11 @@ export async function runIdempotentSideEffect(
   const refreshed = (await store.getCheckpointById(record.id)) ?? record;
   refreshed.sideEffects[effectiveKey] = true;
   return { record: refreshed, result: { skipped: false, landed: true } };
+  };
+  if (typeof store.runExclusive === 'function') {
+    return store.runExclusive(run);
+  }
+  return run();
 }
 
 export function retryWithinLimit(

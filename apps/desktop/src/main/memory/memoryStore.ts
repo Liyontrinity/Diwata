@@ -9,6 +9,7 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { withLock } from '../locking/crossProcessLock.js';
 
 export type MemoryKind = 'working' | 'episodic' | 'semantic';
 
@@ -48,10 +49,12 @@ export interface QueryFilter {
 export interface CreateMemoryStoreOptions {
   dir: string;
   now?: () => number;
+  lockFile?: string;
 }
 
 export interface MemoryStore {
   readonly dir: string;
+  readonly lockFile: string;
   put(input: PutInput): Promise<MemoryRecord>;
   get(id: string): Promise<MemoryRecord | null>;
   query(filter?: QueryFilter): Promise<MemoryRecord[]>;
@@ -130,6 +133,8 @@ async function atomicWrite(filePath: string, content: string): Promise<void> {
 export function createMemoryStore(options: CreateMemoryStoreOptions): MemoryStore {
   const dir = options.dir;
   const now = options.now ?? (() => Date.now());
+  const lockFile = options.lockFile ?? path.join(dir, '.memory.lock.db');
+  const lockResource = `memory:${dir}`;
   let records: Map<string, MemoryRecord> = new Map();
   let loaded = false;
 
@@ -162,14 +167,23 @@ export function createMemoryStore(options: CreateMemoryStoreOptions): MemoryStor
     return out;
   }
 
-  async function ensureLoaded(): Promise<void> {
-    if (loaded) return;
+  async function ensureLoaded(force = false): Promise<void> {
+    if (loaded && !force) return;
     records = new Map();
     for (const kind of ALL_KINDS) {
       const list = await loadKind(kind);
       for (const r of list) records.set(r.id, r);
     }
     loaded = true;
+  }
+
+  // Every operation runs under the cross-process lock and reloads from disk
+  // first, so a write from another process is never lost to a stale cache.
+  function withStoreLock<T>(fn: () => Promise<T>): Promise<T> {
+    return withLock(lockFile, lockResource, async () => {
+      await ensureLoaded(true);
+      return fn();
+    });
   }
 
   async function persist(): Promise<void> {
@@ -193,100 +207,106 @@ export function createMemoryStore(options: CreateMemoryStoreOptions): MemoryStor
 
   return {
     dir,
+    lockFile,
     async put(input) {
-      await ensureLoaded();
-      const t = now();
-      const iso = new Date(t).toISOString();
-      const id = input.id && input.id.length > 0 ? input.id : newId();
-      const existing = records.get(id);
-      const record: MemoryRecord = {
-        id,
-        kind: input.kind,
-        content: input.content,
-        tags: [...(input.tags ?? [])],
-        createdAt: existing ? existing.createdAt : iso,
-        updatedAt: iso,
-        expiresAt: input.expiresAt === undefined ? (existing?.expiresAt ?? null) : input.expiresAt,
-        source: input.source ?? existing?.source ?? '',
-      };
-      records.set(id, record);
-      await persist();
-      return record;
+      return withStoreLock(async () => {
+        const t = now();
+        const iso = new Date(t).toISOString();
+        const id = input.id && input.id.length > 0 ? input.id : newId();
+        const existing = records.get(id);
+        const record: MemoryRecord = {
+          id,
+          kind: input.kind,
+          content: input.content,
+          tags: [...(input.tags ?? [])],
+          createdAt: existing ? existing.createdAt : iso,
+          updatedAt: iso,
+          expiresAt: input.expiresAt === undefined ? (existing?.expiresAt ?? null) : input.expiresAt,
+          source: input.source ?? existing?.source ?? '',
+        };
+        records.set(id, record);
+        await persist();
+        return record;
+      });
     },
     async get(id) {
-      await ensureLoaded();
-      return records.get(id) ?? null;
+      return withStoreLock(async () => records.get(id) ?? null);
     },
     async query(filter) {
-      await ensureLoaded();
-      const kind = filter?.kind;
-      const tags = filter?.tags ?? [];
-      const mode = filter?.tagMode ?? 'all';
-      const out: MemoryRecord[] = [];
-      for (const r of records.values()) {
-        if (kind && r.kind !== kind) continue;
-        if (tags.length > 0) {
-          const has =
-            mode === 'all'
-              ? tags.every((t) => r.tags.includes(t))
-              : tags.some((t) => r.tags.includes(t));
-          if (!has) continue;
+      return withStoreLock(async () => {
+        const kind = filter?.kind;
+        const tags = filter?.tags ?? [];
+        const mode = filter?.tagMode ?? 'all';
+        const out: MemoryRecord[] = [];
+        for (const r of records.values()) {
+          if (kind && r.kind !== kind) continue;
+          if (tags.length > 0) {
+            const has =
+              mode === 'all'
+                ? tags.every((t) => r.tags.includes(t))
+                : tags.some((t) => r.tags.includes(t));
+            if (!has) continue;
+          }
+          out.push(r);
         }
-        out.push(r);
-      }
-      return out;
+        return out;
+      });
     },
     async forget(id) {
-      await ensureLoaded();
-      if (!records.has(id)) return false;
-      records.delete(id);
-      await persist();
-      return true;
+      return withStoreLock(async () => {
+        if (!records.has(id)) return false;
+        records.delete(id);
+        await persist();
+        return true;
+      });
     },
     async prune() {
-      await ensureLoaded();
-      const t = now();
-      const nowIso = new Date(t).toISOString();
-      let removed = 0;
-      // expired
-      for (const [id, r] of [...records.entries()]) {
-        if (r.expiresAt && r.expiresAt <= nowIso) {
-          records.delete(id);
-          removed += 1;
-        }
-      }
-      // age + cap per kind
-      for (const kind of ALL_KINDS) {
-        const ageMs = maxAgeFor(kind);
-        const cutoff = t - ageMs;
-        const cutoffIso = new Date(cutoff).toISOString();
-        const kindRecords = [...records.values()]
-          .filter((r) => r.kind === kind)
-          .sort((a, b) => (a.updatedAt < b.updatedAt ? -1 : 1));
-        for (const r of kindRecords) {
-          if (r.updatedAt < cutoffIso) {
-            records.delete(r.id);
+      return withStoreLock(async () => {
+        const t = now();
+        const nowIso = new Date(t).toISOString();
+        let removed = 0;
+        // expired
+        for (const [id, r] of [...records.entries()]) {
+          if (r.expiresAt && r.expiresAt <= nowIso) {
+            records.delete(id);
             removed += 1;
           }
         }
-        const remaining = [...records.values()].filter((r) => r.kind === kind);
-        const cap = capFor(kind);
-        if (remaining.length > cap) {
-          const sorted = remaining.sort((a, b) => (a.updatedAt < b.updatedAt ? -1 : 1));
-          const excess = sorted.length - cap;
-          for (let i = 0; i < excess; i++) {
-            records.delete(sorted[i].id);
-            removed += 1;
+        // age + cap per kind
+        for (const kind of ALL_KINDS) {
+          const ageMs = maxAgeFor(kind);
+          const cutoff = t - ageMs;
+          const cutoffIso = new Date(cutoff).toISOString();
+          const kindRecords = [...records.values()]
+            .filter((r) => r.kind === kind)
+            .sort((a, b) => (a.updatedAt < b.updatedAt ? -1 : 1));
+          for (const r of kindRecords) {
+            if (r.updatedAt < cutoffIso) {
+              records.delete(r.id);
+              removed += 1;
+            }
+          }
+          const remaining = [...records.values()].filter((r) => r.kind === kind);
+          const cap = capFor(kind);
+          if (remaining.length > cap) {
+            const sorted = remaining.sort((a, b) => (a.updatedAt < b.updatedAt ? -1 : 1));
+            const excess = sorted.length - cap;
+            for (let i = 0; i < excess; i++) {
+              records.delete(sorted[i].id);
+              removed += 1;
+            }
           }
         }
-      }
-      await persist();
-      return { removed };
+        await persist();
+        return { removed };
+      });
     },
     async reload() {
-      loaded = false;
-      await ensureLoaded();
-      return records.size;
+      return withStoreLock(async () => {
+        loaded = false;
+        await ensureLoaded(true);
+        return records.size;
+      });
     },
   };
 }

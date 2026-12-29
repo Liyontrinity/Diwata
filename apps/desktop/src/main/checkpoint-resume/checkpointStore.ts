@@ -11,6 +11,7 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { withLock } from '../locking/crossProcessLock.js';
 
 export type CheckpointStepStatus =
   | 'pending'
@@ -68,10 +69,13 @@ export interface CreateCheckpointInput {
 
 export interface CreateCheckpointStoreOptions {
   filePath: string;
+  lockFile?: string;
 }
 
 export interface CheckpointStore {
   readonly filePath: string;
+  readonly lockFile: string;
+  runExclusive<T>(fn: () => T | Promise<T>): Promise<T>;
   saveCheckpoint(input: CreateCheckpointInput): Promise<CheckpointRecord>;
   getCheckpoint(taskId: string, executionId: string): Promise<CheckpointRecord | null>;
   getCheckpointById(id: string): Promise<CheckpointRecord | null>;
@@ -261,11 +265,13 @@ export function createCheckpointStore(
   options: CreateCheckpointStoreOptions,
 ): CheckpointStore {
   const filePath = options.filePath;
+  const lockFile = options.lockFile ?? path.join(path.dirname(filePath), '.checkpoint.lock.db');
+  const lockResource = `checkpoint:${filePath}`;
   let snapshot: Snapshot = emptySnapshot();
   let loaded = false;
 
-  async function ensureLoaded(): Promise<void> {
-    if (loaded) return;
+  async function ensureLoaded(force = false): Promise<void> {
+    if (loaded && !force) return;
     snapshot = await readSnapshot(filePath);
     loaded = true;
   }
@@ -286,121 +292,164 @@ export function createCheckpointStore(
     return compositeKey(taskId, executionId);
   }
 
+  let inLock = false;
+  async function withStoreLock<T>(fn: () => Promise<T>): Promise<T> {
+    if (inLock) {
+      await ensureLoaded(true);
+      return fn();
+    }
+    return withLock(lockFile, lockResource, async () => {
+      inLock = true;
+      try {
+        await ensureLoaded(true);
+        return await fn();
+      } finally {
+        inLock = false;
+      }
+    });
+  }
+
   return {
     filePath,
+    lockFile,
     async saveCheckpoint(input) {
-      await ensureLoaded();
-      const record = normalize(input);
-      // If a record with same task+execution exists, preserve createdAt.
-      const existing = snapshot.checkpoints[keyFor(record.taskId, record.executionId)];
-      if (existing) {
-        record.createdAt = existing.createdAt;
-      }
-      snapshot.checkpoints[keyFor(record.taskId, record.executionId)] = record;
-      // Also index by id for lookup.
-      if (record.id !== keyFor(record.taskId, record.executionId)) {
-        // keep composite key as primary; id lookup scans.
-      }
-      await persist();
-      return record;
+      return withStoreLock(async () => {
+        await ensureLoaded(true);
+        const record = normalize(input);
+        const existing = snapshot.checkpoints[keyFor(record.taskId, record.executionId)];
+        if (existing) {
+          record.createdAt = existing.createdAt;
+        }
+        snapshot.checkpoints[keyFor(record.taskId, record.executionId)] = record;
+        await persist();
+        return record;
+      });
     },
     async getCheckpoint(taskId, executionId) {
-      await ensureLoaded();
-      return snapshot.checkpoints[keyFor(taskId, executionId)] ?? null;
+      return withStoreLock(async () => {
+        await ensureLoaded(true);
+        return snapshot.checkpoints[keyFor(taskId, executionId)] ?? null;
+      });
     },
     async getCheckpointById(id) {
-      await ensureLoaded();
-      const direct = snapshot.checkpoints[id];
-      if (direct) return direct;
-      const found = findRecord(id);
-      return found ?? null;
+      return withStoreLock(async () => {
+        await ensureLoaded(true);
+        const direct = snapshot.checkpoints[id];
+        if (direct) return direct;
+        const found = findRecord(id);
+        return found ?? null;
+      });
     },
     async listCheckpoints() {
-      await ensureLoaded();
-      return Object.values(snapshot.checkpoints);
+      return withStoreLock(async () => {
+        await ensureLoaded(true);
+        return Object.values(snapshot.checkpoints);
+      });
     },
     async deleteCheckpoint(id) {
-      await ensureLoaded();
-      let removed = false;
-      if (snapshot.checkpoints[id]) {
-        delete snapshot.checkpoints[id];
-        removed = true;
-      } else {
-        for (const k of Object.keys(snapshot.checkpoints)) {
-          if (snapshot.checkpoints[k].id === id) {
-            delete snapshot.checkpoints[k];
-            removed = true;
-            break;
+      return withStoreLock(async () => {
+        await ensureLoaded(true);
+        let removed = false;
+        if (snapshot.checkpoints[id]) {
+          delete snapshot.checkpoints[id];
+          removed = true;
+        } else {
+          for (const k of Object.keys(snapshot.checkpoints)) {
+            if (snapshot.checkpoints[k].id === id) {
+              delete snapshot.checkpoints[k];
+              removed = true;
+              break;
+            }
           }
         }
-      }
-      if (removed) await persist();
-      return removed;
+        if (removed) await persist();
+        return removed;
+      });
     },
     async markStep(id, stepId, status, result) {
-      await ensureLoaded();
-      const record = findRecord(id);
-      if (!record) return null;
-      const now = new Date().toISOString();
-      const step = record.steps.find((s) => s.id === stepId);
-      if (step) step.status = status;
-      if (status === 'done') {
-        if (!record.completedSteps.includes(stepId)) record.completedSteps.push(stepId);
-        record.pendingSteps = record.pendingSteps.filter((s) => s !== stepId);
-      } else if (status === 'pending' || status === 'running' || status === 'failed') {
-        if (!record.pendingSteps.includes(stepId) && !record.completedSteps.includes(stepId)) {
-          record.pendingSteps.push(stepId);
+      return withStoreLock(async () => {
+        await ensureLoaded(true);
+        const record = findRecord(id);
+        if (!record) return null;
+        const now = new Date().toISOString();
+        const step = record.steps.find((s) => s.id === stepId);
+        if (step) step.status = status;
+        if (status === 'done') {
+          if (!record.completedSteps.includes(stepId)) record.completedSteps.push(stepId);
+          record.pendingSteps = record.pendingSteps.filter((s) => s !== stepId);
+        } else if (status === 'pending' || status === 'running' || status === 'failed') {
+          if (!record.pendingSteps.includes(stepId) && !record.completedSteps.includes(stepId)) {
+            record.pendingSteps.push(stepId);
+          }
         }
-        if (status === 'failed') {
-          // keep in pending for retry
-        }
-      }
-      if (result !== undefined) record.lastVerifiedResult = result;
-      record.updatedAt = now;
-      // persist under composite key
-      const key = keyFor(record.taskId, record.executionId);
-      snapshot.checkpoints[key] = record;
-      await persist();
-      return record;
+        if (result !== undefined) record.lastVerifiedResult = result;
+        record.updatedAt = now;
+        const key = keyFor(record.taskId, record.executionId);
+        snapshot.checkpoints[key] = record;
+        await persist();
+        return record;
+      });
     },
     async recordSideEffect(id, key) {
-      await ensureLoaded();
-      const record = findRecord(id);
-      if (!record) return null;
-      record.sideEffects[key] = true;
-      record.updatedAt = new Date().toISOString();
-      const composite = keyFor(record.taskId, record.executionId);
-      snapshot.checkpoints[composite] = record;
-      await persist();
-      return record;
+      return withStoreLock(async () => {
+        await ensureLoaded(true);
+        const record = findRecord(id);
+        if (!record) return null;
+        record.sideEffects[key] = true;
+        record.updatedAt = new Date().toISOString();
+        const composite = keyFor(record.taskId, record.executionId);
+        snapshot.checkpoints[composite] = record;
+        await persist();
+        return record;
+      });
     },
     async hasSideEffect(id, key) {
-      await ensureLoaded();
-      const record = findRecord(id);
-      if (!record) return false;
-      return record.sideEffects[key] === true;
+      return withStoreLock(async () => {
+        await ensureLoaded(true);
+        const record = findRecord(id);
+        if (!record) return false;
+        return record.sideEffects[key] === true;
+      });
     },
     async incrementRetry(id) {
-      await ensureLoaded();
-      const record = findRecord(id);
-      if (!record) return null;
-      record.retryCount += 1;
-      record.updatedAt = new Date().toISOString();
-      const composite = keyFor(record.taskId, record.executionId);
-      snapshot.checkpoints[composite] = record;
-      await persist();
-      return record;
+      return withStoreLock(async () => {
+        await ensureLoaded(true);
+        const record = findRecord(id);
+        if (!record) return null;
+        record.retryCount += 1;
+        record.updatedAt = new Date().toISOString();
+        const composite = keyFor(record.taskId, record.executionId);
+        snapshot.checkpoints[composite] = record;
+        await persist();
+        return record;
+      });
     },
     async canRetry(id, maxRetries) {
-      await ensureLoaded();
-      const record = findRecord(id);
-      if (!record) return false;
-      return record.retryCount < maxRetries;
+      return withStoreLock(async () => {
+        await ensureLoaded(true);
+        const record = findRecord(id);
+        if (!record) return false;
+        return record.retryCount < maxRetries;
+      });
     },
     async reload() {
-      snapshot = await readSnapshot(filePath);
-      loaded = true;
-      return Object.keys(snapshot.checkpoints).length;
+      return withStoreLock(async () => {
+        loaded = false;
+        await ensureLoaded(true);
+        return Object.keys(snapshot.checkpoints).length;
+      });
+    },
+    async runExclusive<T>(fn: () => T | Promise<T>): Promise<T> {
+      if (inLock) return await fn();
+      return withLock(lockFile, lockResource, async () => {
+        inLock = true;
+        try {
+          await ensureLoaded(true);
+          return await fn();
+        } finally {
+          inLock = false;
+        }
+      });
     },
   };
 }
