@@ -9,9 +9,10 @@ it('shares plugin overrides with KV, isolates namesakes and resets only register
   let current = true;
   const entries = ['local__example', '_root__example'].map(instance => ({ instance, title: 'Example', settings,
     assertCurrent() { if (!current) throw new Error('revoked'); } }));
-  const sections = createPluginSettingsSections(entries, {
-    read: instance => values.get(instance) ?? {}, write: (instance, next) => { values.set(instance, next); },
-  });
+  const sections = createPluginSettingsSections(entries,
+    { read: instance => values.get(instance) ?? {} },
+    (instance, next) => { values.set(instance, next); },
+  );
   const service = createAppSettingsService(sections);
   const invoke = (operation: 'get' | 'update' | 'reset', patch?: Record<string, unknown>) =>
     service({ operation, section: 'plugins.local__example', patch }, async () => {});
@@ -37,15 +38,15 @@ it('drops invalid registered overrides before saving another setting after an up
   ];
   const service = createAppSettingsService(createPluginSettingsSections([
     { instance: 'local__example', title: 'Example', settings, assertCurrent() {} },
-  ], {
-    read: () => saved,
-    write: (_instance, next) => {
+  ],
+    { read: () => saved },
+    (_instance, next) => {
       if (settings.some(field => Object.hasOwn(next, field.id) && !isGhostHostUiSettingValue(field, next[field.id]))) {
         throw new Error('Invalid registered setting');
       }
       saved = next;
     },
-  }));
+  ));
   expect(await service({ operation: 'get', section: 'plugins.local__example' }, async () => {}))
     .toMatchObject({ state: { value: { size: 12, enabled: false, label: 'custom' } } });
   expect(await service({ operation: 'update', section: 'plugins.local__example', patch: { enabled: true } }, async () => {}))

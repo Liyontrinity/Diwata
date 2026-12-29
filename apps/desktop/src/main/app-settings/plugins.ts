@@ -8,9 +8,28 @@ export interface PluginSettingsEntry {
   settings: readonly GhostHostUiSetting[];
   assertCurrent(): void;
 }
-export interface PluginSettingsStore {
+export interface PluginSettingsReadStore {
+  read(instance: string): Record<string, unknown>;
+}
+
+export interface PluginSettingsPersistence {
   read(instance: string): Record<string, unknown>;
   write(instance: string, value: Record<string, unknown>): void;
+}
+
+// Back-compat alias: legacy name now resolves to the read-only interface.
+export type PluginSettingsStore = PluginSettingsReadStore;
+
+export function createReadOnlySettingsStore(store: PluginSettingsReadStore): PluginSettingsReadStore {
+  return new Proxy(store, {
+    get(target, prop) {
+      if (prop === 'write' || prop === 'set' || prop === 'delete' || prop === 'clear') {
+        throw new Error('SETTINGS_STORE_IS_READ_ONLY');
+      }
+      return (target as unknown as Record<string, unknown>)[prop as string];
+    },
+    set() { throw new Error('SETTINGS_STORE_IS_READ_ONLY'); },
+  });
 }
 function settingSchema(field: GhostHostUiSetting): z.ZodType {
   if (field.options) return z.union(field.options.map(option => z.literal(option.value)));
@@ -22,7 +41,11 @@ function settingSchema(field: GhostHostUiSetting): z.ZodType {
   return schema;
 }
 
-export function createPluginSettingsSections(entries: readonly PluginSettingsEntry[], store: PluginSettingsStore): AppSettingsSection[] {
+export function createPluginSettingsSections(
+  entries: readonly PluginSettingsEntry[],
+  readStore: PluginSettingsReadStore,
+  persist: (instance: string, value: Record<string, unknown>) => void,
+): AppSettingsSection[] {
   return entries.filter(entry => entry.settings.length).map(entry => {
     const defaults = Object.fromEntries(entry.settings.map(field => [field.id, field.default]));
     return {
@@ -33,32 +56,34 @@ export function createPluginSettingsSections(entries: readonly PluginSettingsEnt
       ]))),
       read() {
         entry.assertCurrent();
-        const saved = store.read(entry.instance);
+        const saved = readStore.read(entry.instance);
         const overrides = Object.fromEntries(entry.settings.filter(field => Object.hasOwn(saved, field.id) &&
           isGhostHostUiSettingValue(field, saved[field.id])).map(field => [field.id, saved[field.id]]));
         return { value: { ...defaults, ...overrides }, defaults, customizedKeys: Object.keys(overrides) };
       },
       update(patch) {
         entry.assertCurrent();
-        const next = { ...store.read(entry.instance) };
+        const next = { ...readStore.read(entry.instance) };
         for (const field of entry.settings) {
           if (Object.hasOwn(next, field.id) && !isGhostHostUiSettingValue(field, next[field.id])) delete next[field.id];
         }
         Object.assign(next, patch);
         entry.assertCurrent();
-        store.write(entry.instance, next);
+        persist(entry.instance, next);
       },
       reset() {
         entry.assertCurrent();
-        const next = { ...store.read(entry.instance) };
+        const next = { ...readStore.read(entry.instance) };
         for (const field of entry.settings) delete next[field.id];
         entry.assertCurrent();
-        store.write(entry.instance, next);
+        persist(entry.instance, next);
       },
     };
   });
 }
 
-let ports: (PluginSettingsStore & { entries(): readonly PluginSettingsEntry[] }) | undefined;
+let ports: (PluginSettingsPersistence & { entries(): readonly PluginSettingsEntry[] }) | undefined;
 export function configurePluginSettings(value: NonNullable<typeof ports>): void { ports = value; }
-export const pluginSettingsSections = (): AppSettingsSection[] => ports ? createPluginSettingsSections(ports.entries(), ports) : [];
+export const pluginSettingsSections = (): AppSettingsSection[] => ports
+  ? createPluginSettingsSections(ports.entries(), { read: (i) => ports!.read(i) }, (i, v) => ports!.write(i, v))
+  : [];

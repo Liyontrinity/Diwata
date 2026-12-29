@@ -634,6 +634,7 @@ import {
 } from './runtime/electronSandboxAdapter.js';
 import { CURRENT_CINDY_REGION } from '../../shared/brandRegion.js';
 import { createGhostKvStore, type GhostKvStore } from './ghostKvStore.js';
+import { createSettingsFileStore } from '../app-settings/settingsFileStore.js';
 import { createDesktopGhostUninstallDataCleanup } from './ghostUninstallData.desktop.js';
 import { ghostUninstallPackageOptions, runGhostUninstall, runGhostUninstallInApprovalLock, type GhostUninstallLedgerCompletion, type GhostUninstallOptions } from './ghostUninstallCore.js';
 import { handleGhostModelsRequest } from './runtime/ghostModelsEndpoint.js';
@@ -10162,6 +10163,7 @@ export function registerGhostIpc(
     },
   });
   ghostSetupKvStore = ghostKv;
+  const settingsFileStore = createSettingsFileStore({ filePath: ownerScopedUserDataPath('plugin-settings.json') });
   configurePluginSettings({
     entries: () => [...listPluginHostUi()].flatMap(entry => entry.host.settings?.length ? [{
       instance: entry.config.plugin!.instance, title: entry.ghost.manifest.name, settings: entry.host.settings,
@@ -10170,9 +10172,9 @@ export function registerGhostIpc(
         if (readPluginHostUi(entry.config.plugin!.instance) !== entry) throw new Error('MCP_APP_SOURCE_UNAVAILABLE');
       },
     }] : []),
-    read: instance => ghostKv.read(instance),
+    read: instance => settingsFileStore.read(instance),
     write: (instance, value) => {
-      ghostKv.write(instance, value);
+      settingsFileStore.write(instance, value);
       getGhostSetupChangeBus().emit(instance, { source: 'kv' });
     },
   });
