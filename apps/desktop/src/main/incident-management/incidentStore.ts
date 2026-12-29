@@ -8,6 +8,7 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { redact } from '../log-upload/redact.js';
 
 export type IncidentSeverity = 'P0' | 'P1' | 'P2' | 'P3' | 'P4';
 export type IncidentStatus = 'open' | 'mitigated' | 'resolved' | 'closed';
@@ -162,12 +163,12 @@ export function createIncidentStore(options: CreateIncidentStoreOptions): Incide
         severity: input.severity,
         detectedAt: input.detectedAt ?? now,
         affectedComponents: input.affectedComponents ?? [],
-        evidence: input.evidence ?? [],
-        rootCause: input.rootCause ?? '',
-        mitigation: input.mitigation ?? '',
-        permanentFix: input.permanentFix ?? '',
-        prevention: input.prevention ?? '',
-        verification: input.verification ?? '',
+        evidence: (input.evidence ?? []).map((e) => redact(String(e))),
+        rootCause: redact(input.rootCause ?? ''),
+        mitigation: redact(input.mitigation ?? ''),
+        permanentFix: redact(input.permanentFix ?? ''),
+        prevention: redact(input.prevention ?? ''),
+        verification: redact(input.verification ?? ''),
         status: input.status ?? 'open',
         updatedAt: now,
       };
@@ -192,12 +193,12 @@ export function createIncidentStore(options: CreateIncidentStoreOptions): Incide
         ...existing,
         ...(patch.severity !== undefined ? { severity: patch.severity } : {}),
         ...(patch.affectedComponents !== undefined ? { affectedComponents: patch.affectedComponents } : {}),
-        ...(patch.evidence !== undefined ? { evidence: patch.evidence } : {}),
-        ...(patch.rootCause !== undefined ? { rootCause: patch.rootCause } : {}),
-        ...(patch.mitigation !== undefined ? { mitigation: patch.mitigation } : {}),
-        ...(patch.permanentFix !== undefined ? { permanentFix: patch.permanentFix } : {}),
-        ...(patch.prevention !== undefined ? { prevention: patch.prevention } : {}),
-        ...(patch.verification !== undefined ? { verification: patch.verification } : {}),
+        ...(patch.evidence !== undefined ? { evidence: patch.evidence.map((e) => redact(String(e))) } : {}),
+        ...(patch.rootCause !== undefined ? { rootCause: redact(patch.rootCause) } : {}),
+        ...(patch.mitigation !== undefined ? { mitigation: redact(patch.mitigation) } : {}),
+        ...(patch.permanentFix !== undefined ? { permanentFix: redact(patch.permanentFix) } : {}),
+        ...(patch.prevention !== undefined ? { prevention: redact(patch.prevention) } : {}),
+        ...(patch.verification !== undefined ? { verification: redact(patch.verification) } : {}),
         ...(patch.status !== undefined ? { status: patch.status } : {}),
         ...(patch.detectedAt !== undefined ? { detectedAt: patch.detectedAt } : {}),
         updatedAt: now,
