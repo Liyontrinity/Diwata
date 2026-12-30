@@ -2,18 +2,29 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 
 const TSX = path.resolve(process.cwd(), '../../node_modules/.bin/tsx');
 const STORE = path.resolve(process.cwd(), 'src/main/app-settings/settingsFileStore.ts');
 
-function waitForReady(dir: string, timeoutMs = 15000): Promise<void> {
+function exitCodeOf(child: ChildProcess): Promise<number> {
+  return new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('exit', (code, signal) => resolve(code ?? (signal ? 128 : -1)));
+  });
+}
+
+function waitForReady(dir: string, count: number, timeoutMs: number): Promise<void> {
   return new Promise((resolve, reject) => {
     const start = Date.now();
     const t = setInterval(() => {
-      const readies = fs.readdirSync(dir).filter(f => f.startsWith('ready-'));
-      if (readies.length >= 2) { clearInterval(t); resolve(); }
-      else if (Date.now() - start > timeoutMs) { clearInterval(t); reject(new Error('ready timeout')); }
+      if (fs.existsSync(dir) && fs.readdirSync(dir).filter(f => f.startsWith('ready-')).length >= count) {
+        clearInterval(t);
+        resolve();
+      } else if (Date.now() - start > timeoutMs) {
+        clearInterval(t);
+        reject(new Error('ready timeout'));
+      }
     }, 20);
   });
 }
@@ -41,19 +52,19 @@ async function main() {
   fs.writeFileSync(path.join(path.dirname(filePath), 'done-' + process.pid), 'ok');
   console.log('OK');
 }
-main().catch(e => { console.error(e); process.exit(1); });
+main().then(() => process.exit(0)).catch(e => { console.error(e); process.exit(1); });
 `, 'utf8');
 
-    const c1 = spawn(TSX, [childScript, filePath], { stdio: ['ignore', 'pipe', 'pipe'] });
-    const c2 = spawn(TSX, [childScript, filePath], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const c1 = spawn(TSX, [childScript, filePath], { stdio: 'ignore' });
+    const c2 = spawn(TSX, [childScript, filePath], { stdio: 'ignore' });
+    const exit1 = exitCodeOf(c1);
+    const exit2 = exitCodeOf(c2);
 
-    await waitForReady(dir);
+    await waitForReady(dir, 2, 15000);
     fs.writeFileSync(path.join(dir, 'go'), '');
 
-    const code1 = await new Promise<number>((resolve) => c1.on('close', resolve));
-    const code2 = await new Promise<number>((resolve) => c2.on('close', resolve));
-    expect(code1).toBe(0);
-    expect(code2).toBe(0);
+    expect(await exit1).toBe(0);
+    expect(await exit2).toBe(0);
 
     const { createSettingsFileStore } = await import('../settingsFileStore.js');
     const store = createSettingsFileStore({ filePath });

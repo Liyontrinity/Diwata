@@ -2,17 +2,29 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 
 const TSX = path.resolve(process.cwd(), '../../node_modules/.bin/tsx');
 const BACKEND = path.resolve(process.cwd(), 'src/main/cindy-brain/ghostKvBackend.ts');
 
-function waitForFile(file: string, timeoutMs = 10000): Promise<void> {
+function exitCodeOf(child: ChildProcess): Promise<number> {
+  return new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('exit', (code, signal) => resolve(code ?? (signal ? 128 : -1)));
+  });
+}
+
+function waitForFiles(dir: string, prefix: string, count: number, timeoutMs: number): Promise<void> {
   return new Promise((resolve, reject) => {
     const start = Date.now();
     const t = setInterval(() => {
-      if (fs.existsSync(file)) { clearInterval(t); resolve(); }
-      else if (Date.now() - start > timeoutMs) { clearInterval(t); reject(new Error('timeout waiting for ' + file)); }
+      if (fs.existsSync(dir) && fs.readdirSync(dir).filter(f => f.startsWith(prefix)).length >= count) {
+        clearInterval(t);
+        resolve();
+      } else if (Date.now() - start > timeoutMs) {
+        clearInterval(t);
+        reject(new Error(`timeout waiting for ${count} ${prefix}* files`));
+      }
     }, 20);
   });
 }
@@ -43,30 +55,20 @@ async function main() {
   fs.writeFileSync(path.join(dir, 'done-' + process.pid), String(n));
   console.log('OK', n);
 }
-main().catch(e => { console.error(e); process.exit(1); });
+main().then(() => process.exit(0)).catch(e => { console.error(e); process.exit(1); });
 `, 'utf8');
 
-    const child1 = spawn(TSX, [childScript, dir], { stdio: ['ignore', 'pipe', 'pipe'] });
-    const child2 = spawn(TSX, [childScript, dir], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child1 = spawn(TSX, [childScript, dir], { stdio: 'ignore' });
+    const child2 = spawn(TSX, [childScript, dir], { stdio: 'ignore' });
+    const exit1 = exitCodeOf(child1);
+    const exit2 = exitCodeOf(child2);
 
-    // wait for both ready
-    // we don't know pids filenames ahead; poll for two ready files
-    await new Promise<void>((resolve, reject) => {
-      const start = Date.now();
-      const t = setInterval(() => {
-        const readies = fs.readdirSync(dir).filter(f => f.startsWith('ready-'));
-        if (readies.length >= 2) { clearInterval(t); resolve(); }
-        else if (Date.now() - start > 15000) { clearInterval(t); reject(new Error('ready timeout')); }
-      }, 20);
-    });
+    await waitForFiles(dir, 'ready-', 2, 15000);
 
-    // release barrier
     fs.writeFileSync(path.join(dir, 'go'), '');
 
-    const code1 = await new Promise<number>((resolve) => child1.on('close', resolve));
-    const code2 = await new Promise<number>((resolve) => child2.on('close', resolve));
-    expect(code1).toBe(0);
-    expect(code2).toBe(0);
+    expect(await exit1).toBe(0);
+    expect(await exit2).toBe(0);
 
     const { createGhostKvBackend } = await import('../ghostKvBackend.js');
     const backend = createGhostKvBackend({ getRootDir: () => dir });
@@ -85,18 +87,15 @@ async function main() {
   const backend = createGhostKvBackend({ getRootDir: () => dir });
   const go = path.join(dir, 'go');
   while (!fs.existsSync(go)) await new Promise(r => setTimeout(r, 10));
-  // tight loop of writes
   let i = 0;
   while (true) { await backend.set('loop', { i: i++ }); }
 }
 main().catch(e => { console.error(e); process.exit(1); });
 `, 'utf8');
 
-    const child = spawn(TSX, [childScript, dir], { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-    // wait a bit then release
+    const child = spawn(TSX, [childScript, dir], { stdio: 'ignore', detached: true });
     await new Promise(r => setTimeout(r, 200));
     fs.writeFileSync(path.join(dir, 'go'), '');
-    // let it run briefly then kill
     await new Promise(r => setTimeout(r, 500));
     try { process.kill(-child.pid!, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch {} }
     await new Promise(r => setTimeout(r, 500));
