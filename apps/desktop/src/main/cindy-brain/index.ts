@@ -10177,8 +10177,8 @@ export function registerGhostIpc(
       },
     }] : []),
     read: instance => settingsFileStore.read(instance),
-    write: (instance, value) => {
-      settingsFileStore.write(instance, value);
+    write: async (instance, value) => {
+      await settingsFileStore.write(instance, value);
       getGhostSetupChangeBus().emit(instance, { source: 'kv' });
     },
   });

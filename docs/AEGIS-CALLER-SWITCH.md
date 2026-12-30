@@ -69,3 +69,10 @@ Rules:
 - Backend: `apps/desktop/src/main/cindy-brain/ghostKvBackend.ts` (`createGhostKvBackend`), implementing `AsyncGhostKvStore`.
 - No production caller uses the legacy synchronous store or the adapters; the legacy module remains historical implementation only.
 - Migration: storage layout unchanged, so existing files are read directly; no data migration step required.
+
+## Settings async (plugin settings)
+
+- `apps/desktop/src/main/app-settings/settingsFileStore.ts`: `read`/`write` are async; writes use tmp file + rename and an in-process lock.
+- `apps/desktop/src/main/app-settings/plugins.ts`: `PluginSettingsReadStore.read`, `PluginSettingsPersistence.read/write`, and section `read`/`update`/`reset` are async; `update`/`reset` serialize per section via a mutex; persistence is awaited before resolving.
+- Production callers in `cindy-brain/index.ts` await `settingsFileStore.write`.
+- Isolated from legacy GhostKvStore; no legacy adapter in the settings path.

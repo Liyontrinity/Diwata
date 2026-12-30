@@ -8,13 +8,14 @@ export interface PluginSettingsEntry {
   settings: readonly GhostHostUiSetting[];
   assertCurrent(): void;
 }
+
 export interface PluginSettingsReadStore {
-  read(instance: string): Record<string, unknown>;
+  read(instance: string): Record<string, unknown> | Promise<Record<string, unknown>>;
 }
 
 export interface PluginSettingsPersistence {
-  read(instance: string): Record<string, unknown>;
-  write(instance: string, value: Record<string, unknown>): void;
+  read(instance: string): Record<string, unknown> | Promise<Record<string, unknown>>;
+  write(instance: string, value: Record<string, unknown>): void | Promise<void>;
 }
 
 // Back-compat alias: legacy name now resolves to the read-only interface.
@@ -31,6 +32,7 @@ export function createReadOnlySettingsStore(store: PluginSettingsReadStore): Plu
     set() { throw new Error('SETTINGS_STORE_IS_READ_ONLY'); },
   });
 }
+
 function settingSchema(field: GhostHostUiSetting): z.ZodType {
   if (field.options) return z.union(field.options.map(option => z.literal(option.value)));
   if (field.type === 'boolean') return z.boolean();
@@ -41,12 +43,22 @@ function settingSchema(field: GhostHostUiSetting): z.ZodType {
   return schema;
 }
 
+function createMutex() {
+  let chain = Promise.resolve();
+  return <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = chain.then(fn, fn);
+    chain = next.then(() => undefined, () => undefined);
+    return next;
+  };
+}
+
 export function createPluginSettingsSections(
   entries: readonly PluginSettingsEntry[],
   readStore: PluginSettingsReadStore,
-  persist: (instance: string, value: Record<string, unknown>) => void,
+  persist: (instance: string, value: Record<string, unknown>) => void | Promise<void>,
 ): AppSettingsSection[] {
   return entries.filter(entry => entry.settings.length).map(entry => {
+    const mutex = createMutex();
     const defaults = Object.fromEntries(entry.settings.map(field => [field.id, field.default]));
     return {
       id: `plugins.${entry.instance}`, title: entry.title,
@@ -54,29 +66,35 @@ export function createPluginSettingsSections(
       schema: z.strictObject(Object.fromEntries(entry.settings.map(field => [field.id,
         settingSchema(field).optional(),
       ]))),
-      read() {
+      async read() {
         entry.assertCurrent();
-        const saved = readStore.read(entry.instance);
+        const saved = await readStore.read(entry.instance);
         const overrides = Object.fromEntries(entry.settings.filter(field => Object.hasOwn(saved, field.id) &&
           isGhostHostUiSettingValue(field, saved[field.id])).map(field => [field.id, saved[field.id]]));
         return { value: { ...defaults, ...overrides }, defaults, customizedKeys: Object.keys(overrides) };
       },
-      update(patch) {
-        entry.assertCurrent();
-        const next = { ...readStore.read(entry.instance) };
-        for (const field of entry.settings) {
-          if (Object.hasOwn(next, field.id) && !isGhostHostUiSettingValue(field, next[field.id])) delete next[field.id];
-        }
-        Object.assign(next, patch);
-        entry.assertCurrent();
-        persist(entry.instance, next);
+      async update(patch) {
+        return mutex(async () => {
+          entry.assertCurrent();
+          const saved = await readStore.read(entry.instance);
+          const next = { ...saved };
+          for (const field of entry.settings) {
+            if (Object.hasOwn(next, field.id) && !isGhostHostUiSettingValue(field, next[field.id])) delete next[field.id];
+          }
+          Object.assign(next, patch);
+          entry.assertCurrent();
+          await persist(entry.instance, next);
+        });
       },
-      reset() {
-        entry.assertCurrent();
-        const next = { ...readStore.read(entry.instance) };
-        for (const field of entry.settings) delete next[field.id];
-        entry.assertCurrent();
-        persist(entry.instance, next);
+      async reset() {
+        return mutex(async () => {
+          entry.assertCurrent();
+          const saved = await readStore.read(entry.instance);
+          const next = { ...saved };
+          for (const field of entry.settings) delete next[field.id];
+          entry.assertCurrent();
+          await persist(entry.instance, next);
+        });
       },
     };
   });
