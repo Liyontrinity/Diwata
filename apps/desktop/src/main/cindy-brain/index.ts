@@ -4227,7 +4227,8 @@ function runGhostPrPublishFallback(sessionId: string, prs: readonly PrRef[]): vo
           return null;
         }
         const instanceId = installedGhostStoragePart(ghost);
-        if (getGhostSetupAssessment(instanceId).state !== 'ready') return null;
+        const _assessment = await getGhostSetupAssessment(instanceId);
+        if (_assessment.state !== 'ready') return null;
         return {
           instanceId,
           logicalGhostId: pluginStoragePart(installedGhostLogicalIdentity(ghost)),
@@ -7223,13 +7224,13 @@ function getGhostOauthReauthSuggest(
   return pluginOauthReauthSuggestion(getGhostOauthAccountManager(), storeId, runtimeManifest);
 }
 
-function getGhostSetupProbes(storeId: string, runtimeManifest: GhostManifest): GhostSetupProbes {
+async function getGhostSetupProbes(storeId: string, runtimeManifest: GhostManifest): Promise<GhostSetupProbes> {
   if (!ghostSetupKvStore) throw new Error('ghost setup unavailable: ' + storeId);
   return pluginSetupProbes({
     secretSaved: ghostSecretSaved,
     oauth: getGhostOauthAccountManager(),
     connections: getGhostConnectionManager(),
-    kv: ghostSetupKvStore,
+    kv: ghostSetupKvStore ? adaptLegacyGhostKvStore(ghostSetupKvStore) : null,
   }, storeId, runtimeManifest);
 }
 
@@ -7286,16 +7287,17 @@ export function storeGhostUserSecretsForSetup(instanceKey: string, values: Recor
   return written;
 }
 
-export function getGhostSetupAssessment(ghostId: string): GhostSetupAssessment {
+export async function getGhostSetupAssessment(ghostId: string): Promise<GhostSetupAssessment> {
   const ghost = findGhostForInstanceId(ghostId);
   if (!ghost || !ghostSetupKvStore) {
     throw new Error('ghost setup unavailable: ' + ghostId);
   }
   const storeId = installedGhostStoragePart(ghost);
   const runtimeManifest = ghost.manifest;
-  return assessPluginSetup({
+  const probes = await getGhostSetupProbes(storeId, runtimeManifest);
+  return await assessPluginSetup({
     manifest: runtimeManifest,
-    probes: getGhostSetupProbes(storeId, runtimeManifest),
+    probes,
     revision: getGhostSetupChangeBus().currentRevision(storeId),
     reauthSuggestion: () => getGhostOauthReauthSuggest(runtimeManifest, storeId),
   });
@@ -7432,7 +7434,7 @@ export async function executeGhostSetupInlineAction(
 }
 
 export function bindGhostSetupConnectionAction(args: { ghostId: string; actionId: string; onCommitted(): void }):
-  ((value: import('@cindy/device-link').PluginConnectionInput) => boolean) | null {
+  ((value: import('@cindy/device-link').PluginConnectionInput) => boolean | Promise<boolean>) | null {
   const ghost = findGhostForInstanceId(args.ghostId);
   const manifest = ghost?.manifest;
   if (!manifest || !ghost) return null;
@@ -9836,14 +9838,17 @@ export function registerGhostIpc(
   });
   setGhostToolApprovalResolver(runtimePluginHost.resolveToolApproval, runtimePluginHost.resolveStartupToolApproval);
   const readMail = createMailReader({
-    plugins: () => availableGhosts().flatMap(g => {
-      if (!g.enabled || g.approval.state !== 'approved' || g.manifest.mail !== true || !g.manifest.mailReader ||
-          !g.manifest.tools?.some(t => t.name === g.manifest.mailReader!.tool)) return [];
-      let ready = false;
-      try { ready = getGhostSetupAssessment(installedGhostStoragePart(g)).state === 'ready'; }
-      catch { }
-      return [{ id: g.instanceKey || g.manifest.id, namespace: g.namespace, name: g.manifest.name, enabled: true, ready, reader: g.manifest.mailReader }];
-    }),
+    plugins: async () => {
+      const results = await Promise.all(availableGhosts().map(async (g) => {
+        if (!g.enabled || g.approval.state !== 'approved' || g.manifest.mail !== true || !g.manifest.mailReader ||
+            !g.manifest.tools?.some(t => t.name === g.manifest.mailReader!.tool)) return [];
+        let ready = false;
+        try { ready = (await getGhostSetupAssessment(installedGhostStoragePart(g))).state === 'ready'; }
+        catch { }
+        return [{ id: g.instanceKey || g.manifest.id, namespace: g.namespace, name: g.manifest.name, enabled: true, ready, reader: g.manifest.mailReader }];
+      }));
+      return results.flat();
+    },
     authorize: async sessionId => {
       if (getDeviceLinkInvokeContext()?.sharedTask || !await getSessionRowSnapshot(sessionId))
         throwIpcError('NOT_FOUND', 'Mail preview unavailable');
@@ -10010,11 +10015,12 @@ export function registerGhostIpc(
       return order;
     },
     setupAssessment: getGhostSetupAssessment,
-    configuration: (id, assessment) => {
+    configuration: async (id, assessment) => {
       const ghost = findGhostForInstanceId(id);
       if (!ghost) throw new Error('PLUGIN_UNAVAILABLE');
       const storeId = installedGhostStoragePart(ghost);
-      return mobilePluginConfiguration(ghost.manifest, getGhostSetupProbes(storeId, ghost.manifest), assessment);
+      const probes = await getGhostSetupProbes(storeId, ghost.manifest);
+      return await mobilePluginConfiguration(ghost.manifest, probes, assessment);
     },
     runtimeState: (id) => {
       const ghost = findGhostForInstanceId(id);
@@ -11355,8 +11361,8 @@ export function registerGhostIpc(
     });
     return result.ok ? { ok: true } : { ok: false, error: result.error };
   });
-  ipcMain.handle('ghosts:setup-status', (_event, id: unknown) =>
-    handleGhostSetupStatusRequest({
+  ipcMain.handle('ghosts:setup-status', async (_event, id: unknown) =>
+    await handleGhostSetupStatusRequest({
       id,
       getRuntimeManifest: (ghostId) => {
         const ghost = findGhostForInstanceId(ghostId);
@@ -11380,8 +11386,11 @@ export function registerGhostIpc(
             };
           },
           connectionCount: (key) => connectionManager.count(ghostId, key),
-          kvValue: (key) => {
-            if (kvSnapshot === null) kvSnapshot = ghostKv.readStrict(ghostId);
+          kvValue: async (key) => {
+            if (kvSnapshot === null) {
+              if (!ghostSetupKvStore) kvSnapshot = {};
+              else kvSnapshot = (await adaptLegacyGhostKvStore(ghostSetupKvStore).get(ghostId)) ?? {};
+            }
             return kvSnapshot[key];
           },
         };

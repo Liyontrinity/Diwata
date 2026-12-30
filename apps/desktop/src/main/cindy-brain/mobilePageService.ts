@@ -79,8 +79,8 @@ interface Dependencies {
   management?: import('./remotePluginManagement.js').RemotePluginManagement;
   list(): InstalledGhost[];
   listOrder?(): ReadonlyMap<string, NonNullable<RemoteCollectionItem['pluginOrder']>>;
-  setupAssessment?(id: string): GhostSetupAssessment;
-  configuration?(id: string, assessment?: GhostSetupAssessment): PluginConfigurationSummary;
+  setupAssessment?(id: string): GhostSetupAssessment | Promise<GhostSetupAssessment>;
+  configuration?(id: string, assessment?: GhostSetupAssessment): PluginConfigurationSummary | Promise<PluginConfigurationSummary>;
   runtimeState?(id: string): string;
   revision(ghost: InstalledGhost): string;
   captureOwner(): () => boolean;

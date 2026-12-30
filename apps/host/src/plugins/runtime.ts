@@ -20,7 +20,7 @@ import { createGhostPageHandler } from '../../../desktop/src/main/cindy-brain/ru
 import { handleGhostSecretsRequest } from '../../../desktop/src/main/cindy-brain/runtime/ghostSecretsEndpoint.js';
 import { isConnectionSecretReady } from '../../../desktop/src/main/cindy-brain/connectionAudienceResolver.js';
 import { handleGhostModelsRequest } from '../../../desktop/src/main/cindy-brain/runtime/ghostModelsEndpoint.js';
-import { adaptLegacyEndpointStore } from '../../../desktop/src/main/cindy-brain/ghostAsyncKv.js';
+import { adaptLegacyEndpointStore, adaptLegacyGhostKvStore } from '../../../desktop/src/main/cindy-brain/ghostAsyncKv.js';
 import { handleGhostHarnessesRequest } from '../../../desktop/src/main/cindy-brain/runtime/ghostHarnessesEndpoint.js';
 import { configurePluginHarnessRegistry, countRunningPluginEngineTurns, onPluginEngineTurnIdle, PLUGIN_USAGE_WORKER_FAILURE, reconcilePluginHarnesses } from '../../../desktop/src/main/cindy-brain/pluginHarnesses.js';
 import { pluginEngineAccountRoot } from '../../../desktop/src/main/plugin-engine-accounts/paths.js';
@@ -305,6 +305,7 @@ export async function createHostPluginRuntime(options: PluginRuntimeOptions) {
   };
   const secret = createHostPluginSecrets(options.profileDir, options.ownerId, options.credentials);
   const kv = createGhostKvStore({ getRootDir: () => root('ghost-kv'), log });
+  const asyncKv = adaptLegacyGhostKvStore(kv);
   const models = createGhostKvStore({ getRootDir: () => root('ghost-published-models'), log });
   const harnesses = createGhostKvStore({ getRootDir: () => root('ghost-published-harnesses'), log });
   const mailRecords = createMailDraftRecordStore({ getRootDir: () => root('ghost-mail-records'), log });
@@ -344,7 +345,7 @@ export async function createHostPluginRuntime(options: PluginRuntimeOptions) {
   const unavailable = () => { throw new Error('PLUGIN_ACCOUNT_SERVICE_UNAVAILABLE'); };
   const managedAudience = (id: string) => { try { return identity.connectionAudience(id); } catch { return null; } };
   const authorization = createHostPluginAuthorization({ owner, root, current, assertCurrent,
-    getGhost, list: () => options.manager.list(), secret, kv, identity, isProfileHeld: options.isProfileHeld,
+    getGhost, list: () => options.manager.list(), secret, kv: asyncKv, identity, isProfileHeld: options.isProfileHeld,
     account: options.account ?? { hasLogin: () => false, post: unavailable, endpoint: unavailable,
       openExternal: unavailable },
     publish, signal: stopSignal.signal });
@@ -385,7 +386,7 @@ export async function createHostPluginRuntime(options: PluginRuntimeOptions) {
     },
     broadcast: payload => { if (current()) publish('ghosts:card-updated', payload); },
     records: mailRecords,
-    legacyKv: kv,
+    legacyKv: asyncKv,
     log,
   });
   const fsSlot = new GhostFsSlot({ beginOperation: id => retirement.begin(id), getGhost, dataRootDir: () => root('ghost-fs'),
@@ -396,7 +397,7 @@ export async function createHostPluginRuntime(options: PluginRuntimeOptions) {
     requestWriteConfirm: (id, payload) => { assertCurrent(); return options.requestFileConfirmation(id, payload); },
     writeSaveDeposit: (id, token, name, bytes) => getSaveDepositVault().write(id, token, name, bytes), log });
   const storage = new HostStorageService({ ownerKey: () => owner, getGhost, handoff, listGhosts: () => options.manager.list(),
-    providers: createHostStorageProviders({ kv, files: fsSlot, library, handoff, media: files,
+    providers: createHostStorageProviders({ kv: asyncKv, files: fsSlot, library, handoff, media: files,
       kvChanged: id => authorization.changes.emit(id, { source: 'kv' }) }),
   });
   const network = new GhostNetworkSlot({ getGhost, captureRequestGuard: guard,

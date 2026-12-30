@@ -19,7 +19,7 @@ import { isGhostDisabledForWorkdir } from '../../../desktop/src/main/cindy-brain
 import { toolNotFoundMessage } from '../../../desktop/src/main/cindy-brain/pipeDispatcher.js';
 import { installedGhostMutationTargetToken, installedGhostStoragePart } from '../../../desktop/src/shared/pluginIdentity.js';
 import type { InstalledGhost } from '../../../desktop/src/shared/ghost.js';
-import type { GhostKvStore } from '../../../desktop/src/main/cindy-brain/ghostKvStore.js';
+import type { AsyncGhostKvStore } from '../../../desktop/src/main/cindy-brain/ghostAsyncKv.js';
 import type { createHostPluginSecrets } from './secrets.js';
 import type { createHostPluginIdentity } from './identity.js';
 import { getRemoteOauthContext } from '../../../desktop/src/main/plugin-oauth/context.js';
@@ -44,7 +44,7 @@ export function createHostPluginAuthorization(options: {
   getGhost(id: string): InstalledGhost | null;
   list(): InstalledGhost[];
   secret: ReturnType<typeof createHostPluginSecrets>;
-  kv: GhostKvStore;
+  kv: AsyncGhostKvStore | null;
   identity: ReturnType<typeof createHostPluginIdentity>;
   account: PluginAccountPorts;
   publish(channel: string, payload: unknown): void;

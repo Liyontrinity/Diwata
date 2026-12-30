@@ -231,8 +231,8 @@ function isUserProvider(id: string): boolean {
   );
 }
 
-function pluginSetupMissing(instanceKey: string): string[] | null {
-  const assessment = getGhostSetupAssessment(instanceKey);
+async function pluginSetupMissing(instanceKey: string): Promise<string[] | null> {
+  const assessment = await getGhostSetupAssessment(instanceKey);
   if (assessment.state === 'ready') return null;
   const labels = assessment.groups.flatMap((group) =>
     group.items.some((item) => item.state === 'satisfied')
@@ -485,7 +485,7 @@ export function registerSetupMigration(options: RegisterSetupMigrationOptions): 
           if (!item.ref || !getGhosts().some((ghost) => installedGhostStoragePart(ghost) === item.ref)) {
             return null;
           }
-          return pluginSetupMissing(item.ref) === null;
+          return pluginSetupMissing(item.ref).then((r) => r === null);
         }
         case 'plugin-manual':
           return item.ref ? getGhosts().some((ghost) => ghost.manifest.id === item.ref) : null;
@@ -819,7 +819,7 @@ export function registerSetupMigration(options: RegisterSetupMigrationOptions): 
           })),
         };
       },
-      pluginSetupReady: (instanceKey) => getGhostSetupAssessment(instanceKey).state === 'ready',
+      pluginSetupReady: (instanceKey) => getGhostSetupAssessment(instanceKey).then((a) => a.state === 'ready'),
       pluginHasUserSecrets: hasGhostUserSecretsForSetup,
       readMarketSources: async () =>
         (await market().listSources()).map((summary) => ({ name: summary.name, source: summary.source })),

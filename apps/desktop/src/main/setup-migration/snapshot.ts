@@ -83,7 +83,7 @@ export interface SetupSnapshotSourceDeps {
   settingsGroups: readonly SetupSettingsGroup[];
   readRendererPrefs(): Promise<Record<string, string> | null>;
   readPlugins(): Promise<SourcePluginFacts>;
-  pluginSetupReady(instanceKey: string): boolean | null;
+  pluginSetupReady(instanceKey: string): boolean | null | Promise<boolean | null>;
   pluginHasUserSecrets?(instanceKey: string): boolean;
   readMarketSources(): Promise<SourceMarketSourceFact[]>;
   readSkills(): Promise<SetupSnapshotSkill[]>;
@@ -117,7 +117,7 @@ export async function collectSetupSnapshot(deps: SetupSnapshotSourceDeps): Promi
   const plugins = await guard('plugins', [] as SetupSnapshotPlugin[], async () => {
     const facts = await deps.readPlugins();
     if (facts.catalogUnavailable) unavailable.add('plugins');
-    return projectPlugins(facts, deps.pluginSetupReady, deps.pluginHasUserSecrets);
+    return await projectPlugins(facts, deps.pluginSetupReady, deps.pluginHasUserSecrets);
   });
   const marketSources = await guard('plugins', [] as SetupSnapshotMarketSource[], async () =>
     projectMarketSources(await deps.readMarketSources()),
@@ -191,11 +191,11 @@ async function collectSettings(
   return out;
 }
 
-export function projectPlugins(
+export async function projectPlugins(
   facts: SourcePluginFacts,
-  setupReady: (instanceKey: string) => boolean | null,
+  setupReady: (instanceKey: string) => boolean | null | Promise<boolean | null>,
   hasUserSecrets: (instanceKey: string) => boolean = () => false,
-): SetupSnapshotPlugin[] {
+): Promise<SetupSnapshotPlugin[]> {
   const installedMarket = facts.market.filter((item) => item.installed);
   const recorded: SourceMarketFact[] = facts.catalogUnavailable
     ? (facts.installedServerRecords ?? [])
@@ -223,7 +223,7 @@ export function projectPlugins(
       (namespace === 'local' ? undefined : matchMarket(recorded, ghost.ghostId, namespace));
     let ready: boolean | null = null;
     try {
-      ready = setupReady(ghost.instanceKey);
+      ready = await Promise.resolve(setupReady(ghost.instanceKey));
     } catch {
       ready = null;
     }

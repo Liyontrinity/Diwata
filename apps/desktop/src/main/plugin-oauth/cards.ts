@@ -31,7 +31,7 @@ export function initializePluginOauthCards(deps: {
     ghostId: string;
     actionId: string;
     onCommitted(): void;
-  }): ((value: PluginConnectionInput) => boolean) | null;
+  }): ((value: PluginConnectionInput) => boolean | Promise<boolean>) | null;
   settings?: {
     bind(action: PluginOauthAction): OauthCardBinding | null;
     bindAuthorization(action: PluginOauthAction): OauthCardBinding | null;
@@ -156,7 +156,7 @@ export function initializePluginOauthCards(deps: {
                   presentation,
                 });
                 remote.assertCurrent();
-                if (!findCardAction(action) || !save(value))
+                if (!findCardAction(action) || !(await save(value)))
                   throw new Error('PLUGIN_CONNECTION_UNAVAILABLE');
               } catch {
                 remote.finish(false);

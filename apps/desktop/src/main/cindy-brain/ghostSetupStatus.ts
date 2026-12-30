@@ -24,7 +24,7 @@ export interface GhostSetupProbes {
   secretSaved(key: string): boolean;
   oauthStatus(key: string): GhostSetupOauthProbe;
   connectionCount(key: string): number;
-  kvValue(key: string): unknown;
+  kvValue(key: string): Promise<unknown>;
 }
 
 type ItemVerdict = 'satisfied' | 'missing' | 'expired';
@@ -158,19 +158,19 @@ function toStatusItem(manifest: GhostManifest, req: GhostSetupRequirement): Ghos
   };
 }
 
-function verdictOf(
+async function verdictOf(
   manifest: GhostManifest,
   req: GhostSetupRequirement,
   probes: GhostSetupProbes,
   strict: boolean,
-): ItemVerdict {
+): Promise<ItemVerdict> {
   if (req.kind === 'kv') {
     if (strict && !manifest.settingsHtml) {
       throw new GhostSetupAssessmentError(
         `setup requirement ${requirementRef(req)} has no settingsHtml`,
       );
     }
-    return kvValueConfigured(probes.kvValue(req.key)) ? 'satisfied' : 'missing';
+    return kvValueConfigured(await probes.kvValue(req.key)) ? 'satisfied' : 'missing';
   }
   if (req.kind === 'connection') {
     const connDecl = manifest.network?.connections?.find(
@@ -220,12 +220,12 @@ function verdictOf(
   return probes.secretSaved(req.key) ? 'satisfied' : 'missing';
 }
 
-function toAssessmentItem(
+async function toAssessmentItem(
   manifest: GhostManifest,
   req: GhostSetupRequirement,
   probes: GhostSetupProbes,
   strict: boolean,
-): GhostSetupAssessmentItem {
+): Promise<GhostSetupAssessmentItem> {
   const ref = requirementRef(req);
   const legacy = toStatusItem(manifest, req);
   const kind: GhostSetupAssessmentItem['kind'] =
@@ -246,7 +246,7 @@ function toAssessmentItem(
     kind,
     label: legacy.label,
     ...(userSecretDecl?.hint ? { description: userSecretDecl.hint } : {}),
-    state: verdictOf(manifest, req, probes, strict),
+    state: await verdictOf(manifest, req, probes, strict),
     actions:
       kind === 'secret' && userSecretDecl
         ? inlineSecretAction(manifest, ref, legacy.label, userSecretDecl.hint, userSecretDecl.url)
@@ -254,20 +254,20 @@ function toAssessmentItem(
   };
 }
 
-export function evaluateGhostSetupAssessment(
+export async function evaluateGhostSetupAssessment(
   manifest: GhostManifest,
   probes: GhostSetupProbes,
   options: EvaluateGhostSetupOptions,
-): GhostSetupAssessment {
+): Promise<GhostSetupAssessment> {
   if (!Number.isInteger(options.revision) || options.revision < 0) {
     throw new GhostSetupAssessmentError('setup assessment revision must be a non-negative integer');
   }
   const strict = options.strict ?? true;
-  const manifestGroups = deriveRequirementGroups(manifest).map((group, index) => ({
+  const manifestGroups = await Promise.all(deriveRequirementGroups(manifest).map(async (group, index) => ({
     id: `manifest:${index + 1}`,
     mode: 'any_of' as const,
-    items: group.map((req) => toAssessmentItem(manifest, req, probes, strict)),
-  }));
+    items: await Promise.all(group.map((req) => toAssessmentItem(manifest, req, probes, strict))),
+  })));
   const groups = [...manifestGroups, ...(options.additionalGroups ?? [])];
   const ready = groups.every((group) => group.items.some((item) => item.state === 'satisfied'));
   return {
@@ -277,11 +277,11 @@ export function evaluateGhostSetupAssessment(
   };
 }
 
-export function evaluateGhostSetup(
+export async function evaluateGhostSetup(
   manifest: GhostManifest,
   probes: GhostSetupProbes,
-): GhostSetupStatus {
-  const assessment = evaluateGhostSetupAssessment(manifest, probes, {
+): Promise<GhostSetupStatus> {
+  const assessment = await evaluateGhostSetupAssessment(manifest, probes, {
     revision: 0,
     strict: false,
   });
@@ -321,16 +321,16 @@ export function evaluateGhostSetup(
   return { ready, missingGroups: ready ? [] : missingGroups, reauth: ready ? [] : reauth };
 }
 
-export function handleGhostSetupStatusRequest(args: {
+export async function handleGhostSetupStatusRequest(args: {
   id: unknown;
   getRuntimeManifest: (id: string) => GhostManifest | null;
   probesFor: (manifest: GhostManifest) => GhostSetupProbes;
-}): GhostSetupStatus {
+}): Promise<GhostSetupStatus> {
   const { id } = args;
   if (typeof id !== 'string' || !isGhostInstanceId(id)) {
     throwIpcError('INVALID_PARAMS', 'id must be a valid Ghost id');
   }
   const manifest = args.getRuntimeManifest(id);
   if (!manifest) throwIpcError('NOT_FOUND', `意识 ${id} 未安装`);
-  return evaluateGhostSetup(manifest, args.probesFor(manifest));
+  return await evaluateGhostSetup(manifest, args.probesFor(manifest));
 }

@@ -10,7 +10,7 @@ import { getRemoteOauthContext } from '../plugin-oauth/context.js';
 
 export interface GhostSetupInlineExecutorDeps {
   translate: typeof Translate;
-  getAssessment: (ghostId: string) => GhostSetupAssessment;
+  getAssessment: (ghostId: string) => GhostSetupAssessment | Promise<GhostSetupAssessment>;
   getManifest: (ghostId: string) => GhostManifest | null;
   storeSecret: (ghostId: string, secretKey: string, value: string) => boolean;
   emitChange: (ghostId: string, secretKey: string) => void;
@@ -20,7 +20,7 @@ export interface GhostSetupInlineExecutorDeps {
   };
 }
 
-export function executeGhostSetupInlineSubmission(
+export async function executeGhostSetupInlineSubmission(
   deps: GhostSetupInlineExecutorDeps,
   args: {
     ghostId: string;
@@ -28,7 +28,7 @@ export function executeGhostSetupInlineSubmission(
     value: string;
     commit?: GhostSetupInlineCommit;
   },
-): GhostSetupActionResult {
+): Promise<GhostSetupActionResult> {
   const t = deps.translate;
   const remote = getRemoteOauthContext();
   remote?.assertCurrent();
@@ -46,7 +46,7 @@ export function executeGhostSetupInlineSubmission(
     };
   }
 
-  const assessment = deps.getAssessment(args.ghostId);
+  const assessment = await Promise.resolve(deps.getAssessment(args.ghostId));
   let boundRef: string | null = null;
   for (const group of assessment.groups) {
     if (!args.commit?.replaceExisting && group.items.some((item) => item.state === 'satisfied')) continue;

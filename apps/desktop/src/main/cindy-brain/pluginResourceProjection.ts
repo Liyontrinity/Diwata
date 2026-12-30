@@ -20,8 +20,8 @@ interface PluginResourceProjection {
   listOrder?(): ReadonlyMap<string, NonNullable<RemoteCollectionItem['pluginOrder']>>;
   revision(ghost: InstalledGhost): string;
   unread(id: string): { at: number; summary?: string } | null;
-  setupAssessment?(id: string): GhostSetupAssessment;
-  configuration?(id: string, assessment?: GhostSetupAssessment): PluginConfigurationSummary;
+  setupAssessment?(id: string): GhostSetupAssessment | Promise<GhostSetupAssessment>;
+  configuration?(id: string, assessment?: GhostSetupAssessment): PluginConfigurationSummary | Promise<PluginConfigurationSummary>;
   runtimeState?(id: string): string;
   translate(key: string, locale: ReturnType<typeof resolvePreferredSystemLocale>): string;
   pages: boolean;
@@ -210,13 +210,13 @@ export function createPluginResourceProjection(deps: PluginResourceProjection, a
       ];
       let assessment: GhostSetupAssessment | undefined;
       try {
-        assessment = deps.setupAssessment?.(installedGhostStoragePart(ghost));
+        assessment = await deps.setupAssessment?.(installedGhostStoragePart(ghost));
       } catch {
       }
-      let configuration = mobilePluginConfiguration(ghost.manifest, undefined, assessment);
+      let configuration = await mobilePluginConfiguration(ghost.manifest, undefined, assessment);
       try {
         configuration =
-          deps.configuration?.(installedGhostStoragePart(ghost), assessment) ??
+          (await deps.configuration?.(installedGhostStoragePart(ghost), assessment)) ??
           configuration;
       } catch {
       }

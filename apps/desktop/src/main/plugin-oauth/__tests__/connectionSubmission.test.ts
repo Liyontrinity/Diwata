@@ -232,8 +232,8 @@ describe('authenticated exact-host connection form', () => {
     });
     const submit = bindGhostSetupConnectionAction({ ghostId: 'demo', actionId: action.id, onCommitted: vi.fn() })!;
     if (state !== 'current') token = state === 'replacement' ? 'replacement' : null;
-    const accepted = withRemoteOauthContext({ scope: 'test', assertCurrent: vi.fn(), authorize: vi.fn(),
-      submitConnection: async () => input, finish: vi.fn() }, () => submit(input));
+    const accepted = await withRemoteOauthContext({ scope: 'test', assertCurrent: vi.fn(), authorize: vi.fn(),
+      submitConnection: async () => input, finish: vi.fn() }, async () => submit(input));
     expect(accepted).toBe(state === 'current');
     expect(h.manager.resolveTokenByHost('demo', 'service', 'git.example.test')).toBe(state === 'current' ? input.token : null);
     if (state !== 'current') expect(h.store).not.toHaveBeenCalled();

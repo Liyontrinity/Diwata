@@ -2,11 +2,11 @@ import type { PluginConfigurationItem, PluginConfigurationSummary } from '@cindy
 import type { GhostManifest, GhostSetupAssessment } from '../../shared/ghost.js';
 import { evaluateGhostSetupAssessment, type GhostSetupProbes } from './ghostSetupStatus.js';
 
-export function mobilePluginConfiguration(
+export async function mobilePluginConfiguration(
   manifest: GhostManifest,
   probes?: GhostSetupProbes,
   assessment?: GhostSetupAssessment,
-): PluginConfigurationSummary {
+): Promise<PluginConfigurationSummary> {
   const items: PluginConfigurationItem[] = [];
   const add = (item: PluginConfigurationItem) => {
     if (!items.some((other) => other.id === item.id)) items.push(item);
@@ -14,17 +14,17 @@ export function mobilePluginConfiguration(
   const assessed = new Map(
     assessment?.groups.flatMap((group) => group.items.map((item) => [item.ref, item] as const)),
   );
-  const stateFor = (
+  const stateFor = async (
     kind: 'secret' | 'connection' | 'kv',
     key: string,
     label: string,
-  ): PluginConfigurationItem['state'] => {
+  ): Promise<PluginConfigurationItem['state']> => {
     if (!probes) {
       const state = assessed.get(`${kind}:${key}`)?.state;
       return state === 'satisfied' ? 'configured' : (state ?? 'unknown');
     }
     try {
-      const checked = evaluateGhostSetupAssessment(
+      const checked = await evaluateGhostSetupAssessment(
         {
           ...manifest,
           setup: { requires: [{ anyOf: [kind === 'kv' ? { kind, key, label } : { kind, key }] }] },
@@ -40,12 +40,13 @@ export function mobilePluginConfiguration(
   };
   for (const secret of manifest.network?.secrets ?? []) {
     const managed = ['login-email', 'gh-cli', 'oidc-token'].includes(secret.source ?? 'user');
+    const state = managed ? 'managed' : await stateFor('secret', secret.key, secret.label);
     const item: PluginConfigurationItem = {
       id: `secret:${secret.key}`,
       label: secret.label.slice(0, 160),
       ...(secret.hint ? { hint: secret.hint.slice(0, 512) } : {}),
       kind: managed ? 'managed' : secret.source === 'oauth' ? 'oauth' : 'secret',
-      state: managed ? 'managed' : stateFor('secret', secret.key, secret.label),
+      state,
     };
     if (item.kind === 'oauth' && probes && item.state !== 'unknown') {
       try {
@@ -60,20 +61,22 @@ export function mobilePluginConfiguration(
   }
   for (const secret of manifest.node?.secretBindings ?? []) {
     if (secret.oauthSecret) continue;
+    const state = await stateFor('secret', secret.key, secret.label);
     add({
       id: `secret:${secret.key}`,
       kind: 'secret',
       label: secret.label.slice(0, 160),
       ...(secret.hint ? { hint: secret.hint.slice(0, 512) } : {}),
-      state: stateFor('secret', secret.key, secret.label),
+      state,
     });
   }
   for (const connection of manifest.network?.connections ?? []) {
+    const state = await stateFor('connection', connection.key, connection.label);
     const item: PluginConfigurationItem = {
       id: `connection:${connection.key}`,
       kind: 'connection',
       label: connection.label.slice(0, 160),
-      state: stateFor('connection', connection.key, connection.label),
+      state,
     };
     if (probes && item.state !== 'unknown') {
       try {
@@ -86,13 +89,15 @@ export function mobilePluginConfiguration(
   }
   for (const group of manifest.setup?.requires ?? [])
     for (const req of group.anyOf) {
-      if (req.kind === 'kv')
+      if (req.kind === 'kv') {
+        const state = await stateFor('kv', req.key, req.label);
         add({
           id: `kv:${req.key}`,
           kind: 'parameter',
           label: req.label.slice(0, 160),
-          state: stateFor('kv', req.key, req.label),
+          state,
         });
+      }
     }
   for (const group of assessment?.groups ?? [])
     for (const requirement of group.items) {

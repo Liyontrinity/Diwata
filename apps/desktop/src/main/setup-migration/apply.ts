@@ -51,7 +51,7 @@ export interface SetupApplyDeps {
   setSkillEnabled(absolutePath: string, enabled: boolean): Promise<void>;
   findSkill(name: string): Promise<{ absolutePath: string; enabled: boolean } | null>;
   settingsGroup(id: string): PortableOverrideSettings | null;
-  pluginSetupMissing(instanceKey: string): string[] | null;
+  pluginSetupMissing(instanceKey: string): string[] | null | Promise<string[] | null>;
   assertCurrent(): void;
   transfer?: SetupTransferApplyDeps;
 }
@@ -256,7 +256,7 @@ export async function applySetupPlan(
       };
 
   const mergedChecklist: SetupMigrationChecklistItem[] = [];
-  for (const rawItem of [...buildApplyChecklist(input, deps), ...transfer.checklist]) {
+  for (const rawItem of [...(await buildApplyChecklist(input, deps)), ...transfer.checklist]) {
     if (mergedChecklist.some((existing) => existing.id === rawItem.id)) continue;
     let item = rawItem;
     if (item.kind === 'mcp-token' && item.ref && transfer.copiedMcpCredentials.includes(item.ref)) {
@@ -279,10 +279,10 @@ export async function applySetupPlan(
   };
 }
 
-export function buildApplyChecklist(
+export async function buildApplyChecklist(
   input: Pick<SetupApplyInput, 'plan' | 'snapshot' | 'keys'>,
   deps: Pick<SetupApplyDeps, 'findGhost' | 'pluginSetupMissing'>,
-): SetupMigrationChecklistItem[] {
+): Promise<SetupMigrationChecklistItem[]> {
   const { plan, snapshot, keys } = input;
   const planProviderIds = new Set(plan.providers.map((item) => item.provider.id));
   const planMcpIds = new Set(plan.mcpServers.map((item) => item.server.id));
@@ -301,7 +301,7 @@ export function buildApplyChecklist(
     if (!ghost) continue;
     let missing: string[] | null = null;
     try {
-      missing = deps.pluginSetupMissing(ghost.instanceKey);
+      missing = await deps.pluginSetupMissing(ghost.instanceKey);
     } catch {
       missing = null;
     }

@@ -43,10 +43,15 @@ Found by: `grep -rln "GhostKvStore\|createGhostKvStore" --include="*.ts" --inclu
 - `apps/desktop/src/main/cindy-brain/index.ts` — mailLegacyKvStore now returns AsyncGhostKvStore (via adaptLegacyGhostKvStore). storage service kv port uses get/set.
 - `apps/desktop/src/main/cindy-brain/runtime/electronSandboxAdapter.ts` — store passed via setGhostKvStore is adaptLegacyEndpointStore (async), no sync store behind interface.
 
-## Sync callers still unconverted
+## Migrated (Piece 6)
 
-- `apps/desktop/src/main/cindy-brain/pluginSetupService.ts` — cannot move: `getGhostSetupAssessment` is sync (`export function` asserted by `marketGhostSessionBoundary.test.ts`), and `GhostSetupProbes.kvValue` is sync. The kv read (`readStrict`) happens inside a sync probe. Moving requires making assessment/probes async, cascading to many sync callers (mcp-integrations, setup-migration, askpass). Reason: sync caller chain + test boundary assertion.
-- `apps/desktop/src/main/cindy-brain/index.ts` (line ~11384) — `ghostKv.readStrict(ghostId)` inside sync `probesFor` callback for `ghosts:setup-status` IPC handler. Same reason as above: `handleGhostSetupStatusRequest` is sync.
-- `apps/host/src/plugins/authorization.ts` — passes `kv: GhostKvStore` (sync) to `PluginSetupStores`. Blocked by pluginSetupService sync constraint above.
+- `apps/desktop/src/main/cindy-brain/ghostSetupStatus.ts` — `GhostSetupProbes.kvValue` is now `Promise<unknown>`; `verdictOf`, `toAssessmentItem`, `evaluateGhostSetupAssessment`, `evaluateGhostSetup`, `handleGhostSetupStatusRequest` are async. Failed reads reject and surface as reported errors.
+- `apps/desktop/src/main/cindy-brain/pluginSetupService.ts` — uses `AsyncGhostKvStore` (`kv: Pick<AsyncGhostKvStore, 'get'> | null`); `assessPluginSetup` is async.
+- `apps/desktop/src/main/cindy-brain/index.ts` — `getGhostSetupAssessment` and `getGhostSetupProbes` are async; `ghosts:setup-status` IPC handler async end to end; probes use async `kvValue`.
+- `apps/host/src/plugins/authorization.ts` — passes `kv: AsyncGhostKvStore | null`.
+- `apps/desktop/src/main/maker-ipc/botAuthorizationHost.ts`, `apps/desktop/src/main/input-handoff/askpass/githubRecovery.ts` + host, `apps/desktop/src/main/setup-migration/register.ts` + `apply.ts`, `apps/desktop/src/main/mcp-integrations/ghost.ts`, `apps/desktop/src/main/mcp-apps/pluginAttachment.ts`, `apps/desktop/src/main/cindy-brain/mobilePluginConfiguration.ts`, `apps/desktop/src/main/cindy-brain/pluginResourceProjection.ts` — all assessment calls awaited.
+- `marketGhostSessionBoundary.test.ts` updated to assert the async contract (`export async function getGhostSetupAssessment`).
 
-No other legacy ghost KV caller remains.
+## Legacy ghost KV consumers
+
+No legacy ghost KV consumer remains. The sync `GhostKvStore` interface in `ghostKvStore.ts` is retained solely as the storage backend implementation; every production business-logic caller goes through `AsyncGhostKvStore` (via `adaptLegacyGhostKvStore` / `adaptLegacyEndpointStore`). No sync facade, no fire-and-forget, no swallowed rejection on any path.

@@ -24718,8 +24718,9 @@ export function registerMakerIpc(maker: Maker, options: RegisterMakerIpcOptions)
             tool: grant.tool, workingDir, signal });
           if (!setup.ok) throw new Error(setup.errorCode);
         },
-        assertReady: () => {
-          if (getGhostSetupAssessment(grant.instance).state !== 'ready') throw new Error('SETUP_REQUIRED');
+        assertReady: async () => {
+          const a = await getGhostSetupAssessment(grant.instance);
+          if (a.state !== 'ready') throw new Error('SETUP_REQUIRED');
         },
         deposit: async (buffer, mimeType) => {
           const media = await ingestMedia({ buffer, mimeType,

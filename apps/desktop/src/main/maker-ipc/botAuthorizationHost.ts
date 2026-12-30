@@ -176,7 +176,7 @@ export function initializeBotAuthorizationHost(
         },
         async assess() {
           await validate(expectedTarget);
-          const assessment = getGhostSetupAssessment(instanceId);
+          const assessment = await getGhostSetupAssessment(instanceId);
           if (!target.reauthorize) return assessment;
           const suggested = toReauthInteractionAssessment(assessment);
           if (suggested) return suggested;

@@ -1716,12 +1716,12 @@ function getGhostRosterPrompt({ workingDir }: { workingDir?: string }): string {
 }
 
 
-function toCindyGhostInfo(ghost: InstalledGhost): CindyGhostInfo {
+async function toCindyGhostInfo(ghost: InstalledGhost): Promise<CindyGhostInfo> {
   const recall = ghostRecall(ghost);
   const hidden = pageControlHidden(ghost);
   let setup: CindyGhostInfo['setup'];
   try {
-    setup = getGhostSetupAssessment(installedGhostStoragePart(ghost));
+    setup = await getGhostSetupAssessment(installedGhostStoragePart(ghost));
   } catch (error) {
     log.warn('ghost setup assessment omitted from discovery', {
       ghostId: installedGhostStoragePart(ghost),
@@ -2199,7 +2199,7 @@ function getCindyGhostsMcpDeps(
         if (result) return result;
       }
       const instanceId = installedGhostStoragePart(visible.ghost);
-      const assessment = getGhostSetupAssessment(instanceId);
+      const assessment = await getGhostSetupAssessment(instanceId);
       const ghCliSecret = visible.ghost.manifest.network?.secrets?.find((secret) => secret.source === 'gh-cli');
       if (assessment.state === 'ready' && assessment.groups.length === 0 && ghCliSecret) {
         if (!canUseGithubHostCredentials(visible.ghost)) return { ok: false, errorCode: 'SETUP_REQUIRED' };
@@ -2287,7 +2287,7 @@ function getCindyGhostsMcpDeps(
       if (installedGhostStoragePart(current.ghost) !== instanceId) {
         return { ok: false, errorCode: 'GHOST_NOT_FOUND' };
       }
-      const final = getGhostSetupAssessment(instanceId);
+      const final = await getGhostSetupAssessment(instanceId);
       if (final.state !== 'ready') return { ok: false, errorCode: 'SETUP_REQUIRED' };
       return { ok: true, status: 'ready', ghostId: target.id,
         message: 'Host setup is ready. No plugin business operation was executed. Platform permissions are verified only by the requested operation.' };
@@ -2402,8 +2402,8 @@ function getCindyGhostsMcpDeps(
     async listAwakeGhosts(): Promise<CindyGhostInfo[]> {
       const context = resolveSessionContext();
       const workdir = context?.workingDir ?? null;
-      return visibleChipGhosts(workdir, await listInstalledGhostsAsync())
-        .map(toCindyGhostInfo);
+      const ghosts = visibleChipGhosts(workdir, await listInstalledGhostsAsync());
+      return await Promise.all(ghosts.map(toCindyGhostInfo));
     },
     async getAwakeGhost(ghostId, namespace) {
       const workdir = resolveSessionContext()?.workingDir ?? null;
@@ -2414,7 +2414,7 @@ function getCindyGhostsMcpDeps(
         (ghost) => ghost === visibility.ghost || ghost.dir === visibility.ghost.dir,
       );
       if (visible) {
-        return { ok: true, ghost: toCindyGhostInfo(visibility.ghost) };
+        return { ok: true, ghost: await toCindyGhostInfo(visibility.ghost) };
       }
       return {
         ok: false,
@@ -2586,7 +2586,7 @@ function getCindyGhostsMcpDeps(
       const authorizationService = getBotAuthorizationService();
       if (authorizationService && authorizationSessionId && await isBotAuthorizationSession(authorizationSessionId)) {
         const service = authorizationService;
-        const card = await service.request(authorizationSessionId, { kind: 'plugin', id: target.manifest.id, ...deliveryNamespaceFields(target), ...(setupPlan && getGhostSetupAssessment(instanceId).reauthSuggest ? { reauthorize: true } : {}) }, setupPlan);
+        const card = await service.request(authorizationSessionId, { kind: 'plugin', id: target.manifest.id, ...deliveryNamespaceFields(target), ...(setupPlan && (await getGhostSetupAssessment(instanceId)).reauthSuggest ? { reauthorize: true } : {}) }, setupPlan);
         if (!card.ok) return card;
       }
       const setup = await setupCoordinator.ensureReady({
@@ -2619,7 +2619,7 @@ function getCindyGhostsMcpDeps(
       }
       let finalAssessment;
       try {
-        finalAssessment = getGhostSetupAssessment(instanceId);
+        finalAssessment = await getGhostSetupAssessment(instanceId);
       } catch {
         return {
           ok: false,
@@ -2643,7 +2643,7 @@ function getCindyGhostsMcpDeps(
         );
         if (!grantVisibility.ok) return grantVisibility;
         try {
-          const grantOnlyAssessment = getGhostSetupAssessment(instanceId);
+          const grantOnlyAssessment = await getGhostSetupAssessment(instanceId);
           if (grantOnlyAssessment.state !== 'ready') {
             return {
               ok: false,
@@ -2680,7 +2680,7 @@ function getCindyGhostsMcpDeps(
         if (!postGrantVisibility.ok) return postGrantVisibility;
         let postGrantAssessment: GhostSetupAssessment;
         try {
-          postGrantAssessment = getGhostSetupAssessment(instanceId);
+          postGrantAssessment = await getGhostSetupAssessment(instanceId);
           if (postGrantAssessment.state !== 'ready') {
             return {
               ok: false,
@@ -2838,7 +2838,7 @@ function getCindyGhostsMcpDeps(
         };
       }
       try {
-        const preDispatchAssessment = getGhostSetupAssessment(instanceId);
+        const preDispatchAssessment = await getGhostSetupAssessment(instanceId);
         if (preDispatchAssessment.state !== 'ready') {
           return {
             ok: false,
@@ -2877,7 +2877,7 @@ function getCindyGhostsMcpDeps(
       }
       let postCtxAssessment: GhostSetupAssessment;
       try {
-        postCtxAssessment = getGhostSetupAssessment(instanceId);
+        postCtxAssessment = await getGhostSetupAssessment(instanceId);
         if (postCtxAssessment.state !== 'ready') {
           return {
             ok: false,

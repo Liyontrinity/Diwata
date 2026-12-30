@@ -168,6 +168,7 @@ vi.mock('../../logger.js', () => ({
 vi.mock('@cindy/mcps', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@cindy/mcps')>();
   return {
+    ...actual,
     resolveLiziMcpSessionContext: actual.resolveLiziMcpSessionContext,
     authorizedSessionPathStillBound: actual.authorizedSessionPathStillBound,
     getLiziMcpSessionContext: () => alsSessionContextMock(),

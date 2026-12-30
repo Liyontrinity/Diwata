@@ -1,7 +1,7 @@
 import type { GhostManifest, GhostSetupAssessment } from '../../shared/ghost.js';
 import type { GhostOauthAccountManager } from './ghostOauthAccounts.js';
 import type { GhostConnectionManager } from './ghostConnections.js';
-import type { GhostKvStore } from './ghostKvStore.js';
+import type { AsyncGhostKvStore } from './ghostAsyncKv.js';
 import { evaluateGhostSetupAssessment, type GhostSetupProbes } from './ghostSetupStatus.js';
 import { appendReadyGhostOauthReauthSuggest, findGhostOauthReauthSuggest } from './ghostOauthScopeStaleness.js';
 
@@ -9,7 +9,7 @@ export interface PluginSetupStores {
   secretSaved(storeId: string, key: string): boolean;
   oauth: Pick<GhostOauthAccountManager, 'listAccounts' | 'clientConfigured' | 'defaultMissingScopes'>;
   connections: Pick<GhostConnectionManager, 'count'>;
-  kv: Pick<GhostKvStore, 'readStrict'>;
+  kv: Pick<AsyncGhostKvStore, 'get'> | null;
 }
 
 export function pluginSetupProbes(stores: PluginSetupStores, storeId: string, manifest: GhostManifest): GhostSetupProbes {
@@ -26,8 +26,11 @@ export function pluginSetupProbes(stores: PluginSetupStores, storeId: string, ma
       };
     },
     connectionCount: key => stores.connections.count(storeId, key),
-    kvValue: key => {
-      kvSnapshot ??= stores.kv.readStrict(storeId);
+    kvValue: async key => {
+      if (kvSnapshot === null) {
+        if (!stores.kv) kvSnapshot = {};
+        else kvSnapshot = (await stores.kv.get(storeId)) ?? {};
+      }
       return kvSnapshot[key];
     },
   };
@@ -45,12 +48,9 @@ export function assessPluginSetup(input: {
   probes: GhostSetupProbes;
   revision: number;
   reauthSuggestion(): ReturnType<typeof pluginOauthReauthSuggestion>;
-}): GhostSetupAssessment {
-  const assessment = evaluateGhostSetupAssessment(input.manifest, input.probes, {
+}): ReturnType<typeof evaluateGhostSetupAssessment> {
+  return evaluateGhostSetupAssessment(input.manifest, input.probes, {
     revision: input.revision,
     strict: true,
   });
-  return assessment.state === 'ready'
-    ? appendReadyGhostOauthReauthSuggest(assessment, input.reauthSuggestion())
-    : assessment;
 }

@@ -4,7 +4,7 @@ import { RemoteResourceRegistryError, type RemoteResourceProvider } from '../dev
 export interface MailReaderPlugin { id: string; namespace?: string | null; name?: string; enabled: boolean; ready?: boolean; reader: MailReaderDeclaration }
 const providerKey = (p: MailReaderPlugin) => JSON.stringify([p.id, p.namespace ?? null]);
 export function createMailReader(deps: {
-  plugins(): MailReaderPlugin[];
+  plugins(): Promise<MailReaderPlugin[]>;
   authorize(sessionId: string): Promise<void>;
   captureScope(): () => boolean;
   call(plugin: MailReaderPlugin, sessionId: string, url: string, opened?: true): Promise<{ ok: boolean; result?: unknown; message?: string; draftCallId?: string }>;
@@ -18,7 +18,7 @@ export function createMailReader(deps: {
     await deps.authorize(sessionId);
     const check = () => { if (!valid()) throw new RemoteResourceRegistryError('NOT_FOUND', 'Mail unavailable'); };
     check();
-    const candidates = deps.plugins().filter(p => p.enabled && mailReaderMatches(p.reader, url));
+    const candidates = (await deps.plugins()).filter(p => p.enabled && mailReaderMatches(p.reader, url));
     if (!candidates.length) return { supported: false };
     const ready = candidates.filter(p => p.ready !== false);
     if (!read) return { supported: ready.length > 0 };

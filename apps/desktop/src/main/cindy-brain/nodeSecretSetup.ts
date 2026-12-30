@@ -35,7 +35,7 @@ export async function requestNodeSecretSetup(
     if (!manifest?.node) throw new Error('NODE_SECRET_TARGET_UNAVAILABLE');
     return manifest;
   };
-  const assess = () => {
+  const assess = async () => {
     const manifest = currentManifest();
     const bindings =
       manifest.node!.secretBindings?.filter(
@@ -59,7 +59,7 @@ export async function requestNodeSecretSetup(
           (!input.force || submitted.has(key)) && deps.secretSaved(input.ghostId, key),
         oauthStatus: () => ({ clientConfigured: false, connected: 0, expired: 0 }),
         connectionCount: () => 0,
-        kvValue: () => undefined,
+        kvValue: async () => undefined,
       },
       { revision: deps.changeBus.currentRevision(input.ghostId), strict: true },
     );

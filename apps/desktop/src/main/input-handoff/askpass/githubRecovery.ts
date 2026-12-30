@@ -15,8 +15,8 @@ export interface GithubAuthRecoveryDeps extends GhostVisibilityDeps {
   ownerKey(): string | null;
   sessionContext(sessionId: string): Promise<SessionContext | null>;
   isTrusted(ghost: InstalledGhost): boolean;
-  setupReady(instanceId: string): boolean;
-  connected(ghost: InstalledGhost, isCurrent: () => boolean): Promise<boolean>;
+  setupReady(instanceId: string): Promise<boolean> | boolean;
+  connected(ghost: InstalledGhost, isCurrent: () => boolean | Promise<boolean>): Promise<boolean>;
 }
 
 export function createGithubAuthRecovery(deps: GithubAuthRecoveryDeps) {
@@ -33,16 +33,16 @@ export function createGithubAuthRecovery(deps: GithubAuthRecoveryDeps) {
       for (const candidate of deps.listGhosts()) {
         const ghost = structuredClone(candidate);
         const instanceId = installedGhostStoragePart(ghost);
-        const isCurrent = () => {
+        const isCurrent = async () => {
           if (deps.ownerKey() !== owner) return false;
           const current = classifyInstalledGhostVisibility(ghost, context.workingDir, deps);
           return current.ok && current.ghost.approval.state === 'approved' &&
-            deps.isTrusted(current.ghost) && deps.setupReady(instanceId);
+            (await Promise.resolve(deps.setupReady(instanceId))) && deps.isTrusted(current.ghost);
         };
-        if (ghost.manifest.kind !== 'chip' || !ghost.manifest.tools?.length || !isCurrent()) continue;
-        if (!await deps.connected(ghost, isCurrent) || !isCurrent()) continue;
+        if (ghost.manifest.kind !== 'chip' || !ghost.manifest.tools?.length || !(await isCurrent())) continue;
+        if (!await deps.connected(ghost, isCurrent) || !(await isCurrent())) continue;
         const latest = await deps.sessionContext(request.sessionId);
-        if (!latest || latest.remoteHostId || latest.workingDir !== context.workingDir || !isCurrent()) return null;
+        if (!latest || latest.remoteHostId || latest.workingDir !== context.workingDir || !(await isCurrent())) return null;
         targets.push({ ghost_id: ghost.manifest.id, ...deliveryNamespaceFields(ghost) });
       }
       if (targets.length === 0) return null;

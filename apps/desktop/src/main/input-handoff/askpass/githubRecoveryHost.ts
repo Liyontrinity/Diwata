@@ -22,20 +22,20 @@ export const resolveGithubAuthRecovery = createGithubAuthRecovery({
   isAvailableForActiveSession: isGhostAvailableForActiveSession,
   isDisabledForWorkdir: isGhostDisabledForWorkdir,
   isTrusted: canUseGithubHostCredentials,
-  setupReady: (instanceId) => getGhostSetupAssessment(instanceId).state === 'ready',
+  setupReady: async (instanceId) => (await getGhostSetupAssessment(instanceId)).state === 'ready',
   connected: async (ghost, isCurrent) => {
     const secrets = ghost.manifest.network?.secrets?.filter((secret) =>
       secret.source === 'gh-cli' && secret.inject.hosts?.includes('api.github.com')) ?? [];
-    if (secrets.length !== 1 || !isCurrent()) return false;
+    if (secrets.length !== 1 || !(await isCurrent())) return false;
     const instanceId = installedGhostStoragePart(ghost);
     const result = await githubConnection({
-      readGh: async () => isCurrent() ? getSharedGhCliTokenSource().readToken() : null,
-      readFallback: () => isCurrent() ? readGhostSecret(instanceId, secrets[0].key) : null,
-      fetch: (input, init) => {
-        if (!isCurrent()) throw new Error('Authentication recovery context changed');
+      readGh: async () => (await isCurrent()) ? getSharedGhCliTokenSource().readToken() : null,
+      readFallback: async () => (await isCurrent()) ? readGhostSecret(instanceId, secrets[0].key) : null,
+      fetch: async (input, init) => {
+        if (!(await isCurrent())) throw new Error('Authentication recovery context changed');
         return outboundFetch(input, init);
       },
     });
-    return result.status === 'connected' && isCurrent();
+    return result.status === 'connected' && (await isCurrent());
   },
 });

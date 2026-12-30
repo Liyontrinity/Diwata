@@ -15,7 +15,7 @@ function probes(overrides: Partial<GhostSetupProbes> = {}): GhostSetupProbes {
     secretSaved: () => false,
     oauthStatus: () => ({ clientConfigured: false, connected: 0, expired: 0 }),
     connectionCount: () => 0,
-    kvValue: () => undefined,
+    kvValue: async () => undefined,
     ...overrides,
   };
 }
@@ -36,7 +36,7 @@ function manifest(raw: Record<string, unknown>): GhostManifest {
 const INJECT = { header: 'Authorization', format: 'Bearer {value}' };
 
 describe('插件模型服务解耦', () => {
-  it.each([false, true])('无官方网关，插件自己的 Secret 缺失=%s', (needsSecret) => {
+  it.each([false, true])('无官方网关，插件自己的 Secret 缺失=%s', async (needsSecret) => {
     const input = {
       manifest: manifest({
         slots: needsSecret ? ['cindy', 'network'] : ['cindy'],
@@ -55,7 +55,7 @@ describe('插件模型服务解耦', () => {
       translate: (key: string) => key,
       clientConfigReady: () => false,
     };
-    const assessment = assessPluginSetup(input);
+    const assessment = await assessPluginSetup(input);
     expect(assessment.state).toBe(needsSecret ? 'required' : 'ready');
     expect(assessment.groups.flatMap(group => group.items.map(item => item.ref)))
       .toEqual(needsSecret ? ['secret:api_key'] : []);
@@ -63,12 +63,12 @@ describe('插件模型服务解耦', () => {
 });
 
 describe('evaluateGhostSetup · 启发式回落(无 setup 声明)', () => {
-  it('零凭证零连接的意识恒就绪', () => {
+  it('零凭证零连接的意识恒就绪', async () => {
     const m = manifest({ slots: ['tool'], tools: [{ name: 'draw', description: '画' }] });
-    expect(evaluateGhostSetup(m, probes())).toEqual({ ready: true, missingGroups: [], reauth: [] });
+    expect(await evaluateGhostSetup(m, probes())).toEqual({ ready: true, missingGroups: [], reauth: [] });
   });
 
-  it('仅 login-email 凭证的意识恒就绪(登录派生不构成配置需求)', () => {
+  it('仅 login-email 凭证的意识恒就绪(登录派生不构成配置需求)', async () => {
     const m = manifest({
       slots: ['tool', 'network'],
       tools: [{ name: 'deploy', description: '部署' }],
@@ -79,10 +79,10 @@ describe('evaluateGhostSetup · 启发式回落(无 setup 声明)', () => {
         ],
       },
     });
-    expect(evaluateGhostSetup(m, probes()).ready).toBe(true);
+    expect((await evaluateGhostSetup(m, probes())).ready).toBe(true);
   });
 
-  it('仅 oidc-token 凭证的插件不被误判为需要填写 Secret', () => {
+  it('仅 oidc-token 凭证的插件不被误判为需要填写 Secret', async () => {
     const m = manifest({
       slots: ['tool', 'network'],
       tools: [{ name: 'whoami', description: '查看企业身份' }],
@@ -101,14 +101,14 @@ describe('evaluateGhostSetup · 启发式回落(无 setup 声明)', () => {
         ],
       },
     });
-    expect(evaluateGhostSetup(m, probes())).toEqual({
+    expect(await evaluateGhostSetup(m, probes())).toEqual({
       ready: true,
       missingGroups: [],
       reauth: [],
     });
   });
 
-  it('gh-cli 优先凭证不因备用 PAT 未保存而阻塞插件调用', () => {
+  it('gh-cli 优先凭证不因备用 PAT 未保存而阻塞插件调用', async () => {
     const m = manifest({
       id: 'cindy-github',
       slots: ['tool', 'network'],
@@ -126,14 +126,14 @@ describe('evaluateGhostSetup · 启发式回落(无 setup 声明)', () => {
         ],
       },
     });
-    expect(evaluateGhostSetup(m, probes())).toEqual({
+    expect(await evaluateGhostSetup(m, probes())).toEqual({
       ready: true,
       missingGroups: [],
       reauth: [],
     });
   });
 
-  it('双 key 任一已保存即就绪(Web Search 形态)', () => {
+  it('双 key 任一已保存即就绪(Web Search 形态)', async () => {
     const m = manifest({
       slots: ['tool', 'network'],
       tools: [{ name: 'search', description: '搜' }],
@@ -146,13 +146,13 @@ describe('evaluateGhostSetup · 启发式回落(无 setup 声明)', () => {
         ],
       },
     });
-    expect(evaluateGhostSetup(m, probes()).ready).toBe(false);
+    expect((await evaluateGhostSetup(m, probes())).ready).toBe(false);
     expect(
-      evaluateGhostSetup(m, probes({ secretSaved: (key) => key === 'tavily_api_key' })).ready,
+      (await evaluateGhostSetup(m, probes({ secretSaved: (key) => key === 'tavily_api_key' }))).ready,
     ).toBe(true);
   });
 
-  it('全未配置时缺失项合成一个 anyOf 组并带展示 label', () => {
+  it('全未配置时缺失项合成一个 anyOf 组并带展示 label', async () => {
     const m = manifest({
       slots: ['tool', 'network'],
       tools: [{ name: 'search', description: '搜' }],
@@ -165,7 +165,7 @@ describe('evaluateGhostSetup · 启发式回落(无 setup 声明)', () => {
         ],
       },
     });
-    const status = evaluateGhostSetup(m, probes());
+    const status = await evaluateGhostSetup(m, probes());
     expect(status.ready).toBe(false);
     expect(status.missingGroups).toEqual([
       [
@@ -176,7 +176,7 @@ describe('evaluateGhostSetup · 启发式回落(无 setup 声明)', () => {
     expect(status.reauth).toEqual([]);
   });
 
-  it('Node 持久凭证绑定:保险库未保存时拦截,保存后就绪', () => {
+  it('Node 持久凭证绑定:保险库未保存时拦截,保存后就绪', async () => {
     const m = manifest({
       slots: ['tool', 'node'],
       tools: [{ name: 'mail', description: '收发邮件' }],
@@ -195,17 +195,17 @@ describe('evaluateGhostSetup · 启发式回落(无 setup 声明)', () => {
         ],
       },
     });
-    expect(evaluateGhostSetup(m, probes()).missingGroups).toEqual([
+    expect((await evaluateGhostSetup(m, probes())).missingGroups).toEqual([
       [{ ref: 'secret:mail_authorization_code', label: '邮箱授权码', kind: 'key' }],
     ]);
     expect(
-      evaluateGhostSetup(
+      await evaluateGhostSetup(
         m,
         probes({ secretSaved: (key) => key === 'mail_authorization_code' }),
       ),
     ).toEqual({ ready: true, missingGroups: [], reauth: [] });
     expect(
-      evaluateGhostSetupAssessment(m, probes(), { revision: 1 }).groups[0]?.items[0],
+      (await evaluateGhostSetupAssessment(m, probes(), { revision: 1 })).groups[0]?.items[0],
     ).toMatchObject({
       ref: 'secret:mail_authorization_code',
       kind: 'secret',
@@ -227,7 +227,7 @@ describe('evaluateGhostSetup · 启发式回落(无 setup 声明)', () => {
     });
   });
 
-  it('连接声明:零连接未就绪,≥1 条就绪(GitLab 形态)', () => {
+  it('连接声明:零连接未就绪,≥1 条就绪(GitLab 形态)', async () => {
     const m = manifest({
       slots: ['tool', 'network'],
       tools: [{ name: 'mr', description: '查 MR' }],
@@ -242,8 +242,8 @@ describe('evaluateGhostSetup · 启发式回落(无 setup 声明)', () => {
         ],
       },
     });
-    expect(evaluateGhostSetup(m, probes()).ready).toBe(false);
-    expect(evaluateGhostSetup(m, probes({ connectionCount: () => 2 })).ready).toBe(true);
+    expect((await evaluateGhostSetup(m, probes())).ready).toBe(false);
+    expect((await evaluateGhostSetup(m, probes({ connectionCount: () => 2 }))).ready).toBe(true);
   });
 });
 
@@ -269,8 +269,8 @@ describe('evaluateGhostSetup · oauth 凭证(Google 形态)', () => {
     },
   });
 
-  it('client 未配置 → missing(kind: oauth)', () => {
-    const status = evaluateGhostSetup(oauthManifest, probes());
+  it('client 未配置 → missing(kind: oauth)', async () => {
+    const status = await evaluateGhostSetup(oauthManifest, probes());
     expect(status.ready).toBe(false);
     expect(status.missingGroups).toEqual([
       [{ ref: 'secret:google_account', label: 'Google 账号', kind: 'oauth' }],
@@ -278,8 +278,8 @@ describe('evaluateGhostSetup · oauth 凭证(Google 形态)', () => {
     expect(status.reauth).toEqual([]);
   });
 
-  it('client 就绪但无账号 → missing', () => {
-    const status = evaluateGhostSetup(
+  it('client 就绪但无账号 → missing', async () => {
+    const status = await evaluateGhostSetup(
       oauthManifest,
       probes({ oauthStatus: () => ({ clientConfigured: true, connected: 0, expired: 0 }) }),
     );
@@ -288,8 +288,8 @@ describe('evaluateGhostSetup · oauth 凭证(Google 形态)', () => {
     expect(status.reauth).toEqual([]);
   });
 
-  it('账号全部过期 → reauth 单列,不进 missing', () => {
-    const status = evaluateGhostSetup(
+  it('账号全部过期 → reauth 单列,不进 missing', async () => {
+    const status = await evaluateGhostSetup(
       oauthManifest,
       probes({ oauthStatus: () => ({ clientConfigured: true, connected: 0, expired: 2 }) }),
     );
@@ -300,8 +300,8 @@ describe('evaluateGhostSetup · oauth 凭证(Google 形态)', () => {
     ]);
   });
 
-  it('≥1 个 connected 账号即就绪(其余过期不拦)', () => {
-    const status = evaluateGhostSetup(
+  it('≥1 个 connected 账号即就绪(其余过期不拦)', async () => {
+    const status = await evaluateGhostSetup(
       oauthManifest,
       probes({ oauthStatus: () => ({ clientConfigured: true, connected: 1, expired: 3 }) }),
     );
@@ -329,8 +329,8 @@ describe('evaluateGhostSetup · setup 显式声明', () => {
     },
   });
 
-  it('组间 allOf:只满足一组仍未就绪,缺失只报未满足的组', () => {
-    const status = evaluateGhostSetup(declared, probes({ secretSaved: (key) => key === 'key_a' }));
+  it('组间 allOf:只满足一组仍未就绪,缺失只报未满足的组', async () => {
+    const status = await evaluateGhostSetup(declared, probes({ secretSaved: (key) => key === 'key_a' }));
     expect(status.ready).toBe(false);
     expect(status.missingGroups).toEqual([
       [
@@ -340,18 +340,18 @@ describe('evaluateGhostSetup · setup 显式声明', () => {
     ]);
   });
 
-  it('第二组由 kv 参数满足 → 全就绪(组内 anyOf)', () => {
-    const status = evaluateGhostSetup(
+  it('第二组由 kv 参数满足 → 全就绪(组内 anyOf)', async () => {
+    const status = await evaluateGhostSetup(
       declared,
       probes({
         secretSaved: (key) => key === 'key_a',
-        kvValue: (key) => (key === 'workspace' ? 'team-x' : undefined),
+        kvValue: async (key) => (key === 'workspace' ? 'team-x' : undefined),
       }),
     );
     expect(status.ready).toBe(true);
   });
 
-  it('kv 存在性口径:null / 空白字符串算未配置,false / 0 算已配置', () => {
+  it('kv 存在性口径:null / 空白字符串算未配置,false / 0 算已配置', async () => {
     const kvOnly = manifest({
       slots: ['tool'],
       tools: [{ name: 'work', description: '干活' }],
@@ -359,14 +359,14 @@ describe('evaluateGhostSetup · setup 显式声明', () => {
       setup: { requires: [{ anyOf: [{ kv: 'mode', label: '模式' }] }] },
     });
     for (const unset of [undefined, null, '', '   ']) {
-      expect(evaluateGhostSetup(kvOnly, probes({ kvValue: () => unset })).ready).toBe(false);
+      expect((await evaluateGhostSetup(kvOnly, probes({ kvValue: async () => unset }))).ready).toBe(false);
     }
     for (const set of [false, 0, 'fast', { nested: true }]) {
-      expect(evaluateGhostSetup(kvOnly, probes({ kvValue: () => set })).ready).toBe(true);
+      expect((await evaluateGhostSetup(kvOnly, probes({ kvValue: async () => set }))).ready).toBe(true);
     }
   });
 
-  it('有 setup 声明时启发式不再参与(未被声明引用的凭证不构成需求)', () => {
+  it('有 setup 声明时启发式不再参与(未被声明引用的凭证不构成需求)', async () => {
     const partial = manifest({
       slots: ['tool', 'network'],
       tools: [{ name: 'work', description: '干活' }],
@@ -380,13 +380,13 @@ describe('evaluateGhostSetup · setup 显式声明', () => {
       },
       setup: { requires: [{ anyOf: ['secret:key_a'] }] },
     });
-    const status = evaluateGhostSetup(partial, probes({ secretSaved: (key) => key === 'key_a' }));
+    const status = await evaluateGhostSetup(partial, probes({ secretSaved: (key) => key === 'key_a' }));
     expect(status.ready).toBe(true);
   });
 });
 
 describe('evaluateGhostSetup · requires: [] 显式 opt-out', () => {
-  it('声明了可选凭证但 requires 为空 → 恒就绪(启发式不再兜底)', () => {
+  it('声明了可选凭证但 requires 为空 → 恒就绪(启发式不再兜底)', async () => {
     const m = manifest({
       slots: ['tool', 'network'],
       tools: [{ name: 'work', description: '干活' }],
@@ -397,12 +397,12 @@ describe('evaluateGhostSetup · requires: [] 显式 opt-out', () => {
       },
       setup: { requires: [] },
     });
-    expect(evaluateGhostSetup(m, probes())).toEqual({ ready: true, missingGroups: [], reauth: [] });
+    expect(await evaluateGhostSetup(m, probes())).toEqual({ ready: true, missingGroups: [], reauth: [] });
   });
 });
 
 describe('evaluateGhostSetupAssessment · Setup Runtime 完整判定', () => {
-  it('保留 any-of 关系、全部条目状态、Action 和 Host revision', () => {
+  it('保留 any-of 关系、全部条目状态、Action 和 Host revision', async () => {
     const m = manifest({
       slots: ['tool', 'network'],
       tools: [{ name: 'search', description: '搜' }],
@@ -431,7 +431,7 @@ describe('evaluateGhostSetupAssessment · Setup Runtime 完整判定', () => {
       },
       setup: { requires: [{ anyOf: ['secret:key_a', 'secret:google'] }] },
     });
-    const assessment = evaluateGhostSetupAssessment(
+    const assessment = await evaluateGhostSetupAssessment(
       m,
       probes({
         oauthStatus: () => ({ clientConfigured: true, connected: 0, expired: 1 }),
@@ -494,9 +494,9 @@ describe('evaluateGhostSetupAssessment · Setup Runtime 完整判定', () => {
     expect(inlineAction.id).not.toContain('key_a');
   });
 
-  it('可合并 Host client_config 虚拟组，不要求 manifest 伪造 Secret', () => {
+  it('可合并 Host client_config 虚拟组，不要求 manifest 伪造 Secret', async () => {
     const m = manifest({ slots: ['tool'], tools: [{ name: 'draw', description: '画' }] });
-    const assessment = evaluateGhostSetupAssessment(m, probes(), {
+    const assessment = await evaluateGhostSetupAssessment(m, probes(), {
       revision: 3,
       additionalGroups: [
         {
@@ -523,7 +523,7 @@ describe('evaluateGhostSetupAssessment · Setup Runtime 完整判定', () => {
     expect(assessment.groups[0]?.items[0]?.kind).toBe('client_config');
   });
 
-  it('严格模式遇到 manifest 漂移时 fail-closed，旧投影仍兼容 fail-open', () => {
+  it('严格模式遇到 manifest 漂移时 fail-closed，旧投影仍兼容 fail-open', async () => {
     const drifted = manifest({
       slots: ['tool', 'network'],
       tools: [{ name: 'work', description: '干活' }],
@@ -537,13 +537,13 @@ describe('evaluateGhostSetupAssessment · Setup Runtime 完整判定', () => {
     drifted.setup = {
       requires: [{ anyOf: [{ kind: 'secret', key: 'removed' }] }],
     };
-    expect(() => evaluateGhostSetupAssessment(drifted, probes(), { revision: 0 })).toThrow(
+    await expect(async () => { await evaluateGhostSetupAssessment(drifted, probes(), { revision: 0 }); }).rejects.toThrow(
       GhostSetupAssessmentError,
     );
-    expect(evaluateGhostSetup(drifted, probes()).ready).toBe(true);
+    expect((await evaluateGhostSetup(drifted, probes())).ready).toBe(true);
   });
 
-  it('严格模式统一拒绝悬空 connection、缺 settingsHtml 的 kv 与 Host 派生 requirement', () => {
+  it('严格模式统一拒绝悬空 connection、缺 settingsHtml 的 kv 与 Host 派生 requirement', async () => {
     const connectionDrift = manifest({
       slots: ['tool', 'network'],
       tools: [{ name: 'work', description: '干活' }],
@@ -562,7 +562,7 @@ describe('evaluateGhostSetupAssessment · Setup Runtime 完整判定', () => {
     connectionDrift.setup = {
       requires: [{ anyOf: [{ kind: 'connection', key: 'removed' }] }],
     };
-    expect(() => evaluateGhostSetupAssessment(connectionDrift, probes(), { revision: 1 })).toThrow(
+    await expect(async () => { await evaluateGhostSetupAssessment(connectionDrift, probes(), { revision: 1 }); }).rejects.toThrow(
       GhostSetupAssessmentError,
     );
 
@@ -573,7 +573,7 @@ describe('evaluateGhostSetupAssessment · Setup Runtime 完整判定', () => {
       setup: { requires: [{ anyOf: [{ kv: 'mode', label: '模式' }] }] },
     });
     kvDrift.settingsHtml = undefined;
-    expect(() => evaluateGhostSetupAssessment(kvDrift, probes(), { revision: 1 })).toThrow(
+    await expect(async () => { await evaluateGhostSetupAssessment(kvDrift, probes(), { revision: 1 }); }).rejects.toThrow(
       GhostSetupAssessmentError,
     );
 
@@ -595,7 +595,7 @@ describe('evaluateGhostSetupAssessment · Setup Runtime 完整判定', () => {
     loginEmailDrift.setup = {
       requires: [{ anyOf: [{ kind: 'secret', key: 'identity' }] }],
     };
-    expect(() => evaluateGhostSetupAssessment(loginEmailDrift, probes(), { revision: 1 })).toThrow(
+    await expect(async () => { await evaluateGhostSetupAssessment(loginEmailDrift, probes(), { revision: 1 }); }).rejects.toThrow(
       GhostSetupAssessmentError,
     );
 
@@ -619,12 +619,12 @@ describe('evaluateGhostSetupAssessment · Setup Runtime 完整判定', () => {
     ghCliDrift.setup = {
       requires: [{ anyOf: [{ kind: 'secret', key: 'github_pat' }] }],
     };
-    expect(() => evaluateGhostSetupAssessment(ghCliDrift, probes(), { revision: 1 })).toThrow(
+    await expect(async () => { await evaluateGhostSetupAssessment(ghCliDrift, probes(), { revision: 1 }); }).rejects.toThrow(
       GhostSetupAssessmentError,
     );
   });
 
-  it('OAuth client 未配置时先打开插件设置，client 可用后才允许授权', () => {
+  it('OAuth client 未配置时先打开插件设置，client 可用后才允许授权', async () => {
     const m = manifest({
       slots: ['tool', 'network'],
       tools: [{ name: 'gmail', description: '邮件' }],
@@ -645,9 +645,9 @@ describe('evaluateGhostSetupAssessment · Setup Runtime 完整判定', () => {
         ],
       },
     });
-    const withoutClient = evaluateGhostSetupAssessment(m, probes(), { revision: 1 });
+    const withoutClient = await evaluateGhostSetupAssessment(m, probes(), { revision: 1 });
     expect(withoutClient.groups[0]?.items[0]?.actions[0]?.kind).toBe('open_plugin_settings');
-    const withClient = evaluateGhostSetupAssessment(
+    const withClient = await evaluateGhostSetupAssessment(
       m,
       probes({
         oauthStatus: () => ({ clientConfigured: true, connected: 0, expired: 0 }),
@@ -657,47 +657,47 @@ describe('evaluateGhostSetupAssessment · Setup Runtime 完整判定', () => {
     expect(withClient.groups[0]?.items[0]?.actions[0]?.kind).toBe('oauth_connect');
   });
 
-  it('Runtime revision 必须是非负整数', () => {
+  it('Runtime revision 必须是非负整数', async () => {
     const m = manifest({ slots: ['tool'], tools: [{ name: 'work', description: '干活' }] });
     for (const revision of [-1, 1.5, Number.NaN]) {
-      expect(() => evaluateGhostSetupAssessment(m, probes(), { revision })).toThrow(
+      await expect(async () => { await evaluateGhostSetupAssessment(m, probes(), { revision }); }).rejects.toThrow(
         GhostSetupAssessmentError,
       );
     }
   });
 });
 
-describe('handleGhostSetupStatusRequest · IPC handler 主体(规则 14)', () => {
+describe('handleGhostSetupStatusRequest · IPC handler 主体(规则 14)', async () => {
   const readyManifest = manifest({
     slots: ['tool'],
     tools: [{ name: 'work', description: '干活' }],
   });
 
-  it('非法 id 形态 → INVALID_PARAMS', () => {
+  it('非法 id 形态 → INVALID_PARAMS', async () => {
     for (const bad of [null, 42, 'UPPER_CASE!', '']) {
-      expect(() =>
-        handleGhostSetupStatusRequest({
+      await expect(async () => {
+        await handleGhostSetupStatusRequest({
           id: bad,
           getRuntimeManifest: () => readyManifest,
           probesFor: () => probes(),
-        }),
-      ).toThrow(/INVALID_PARAMS/);
+        });
+      }).rejects.toThrow(/INVALID_PARAMS/);
     }
   });
 
-  it('未安装的意识 → NOT_FOUND', () => {
-    expect(() =>
-      handleGhostSetupStatusRequest({
+  it('未安装的意识 → NOT_FOUND', async () => {
+    await expect(async () => {
+      await handleGhostSetupStatusRequest({
         id: 'nope',
         getRuntimeManifest: () => null,
         probesFor: () => probes(),
-      }),
-    ).toThrow(/NOT_FOUND/);
+      });
+    }).rejects.toThrow(/NOT_FOUND/);
   });
 
-  it('正常路径:清单经 getRuntimeManifest 现查,状态透传判定结果', () => {
+  it('正常路径:清单经 getRuntimeManifest 现查,状态透传判定结果', async () => {
     const getRuntimeManifest = vi.fn(() => readyManifest);
-    const status = handleGhostSetupStatusRequest({
+    const status = await handleGhostSetupStatusRequest({
       id: 'demo',
       getRuntimeManifest,
       probesFor: () => probes(),
@@ -706,7 +706,7 @@ describe('handleGhostSetupStatusRequest · IPC handler 主体(规则 14)', () =>
     expect(status).toEqual({ ready: true, missingGroups: [], reauth: [] });
   });
 
-  it('探针意外抛错原样上抛(不折叠成「未配置」;renderer 侧 fail-open)', () => {
+  it('探针意外抛错原样上抛(不折叠成「未配置」;renderer 侧 fail-open)', async () => {
     const m = manifest({
       slots: ['tool', 'network'],
       tools: [{ name: 'work', description: '干活' }],
@@ -716,8 +716,8 @@ describe('handleGhostSetupStatusRequest · IPC handler 主体(规则 14)', () =>
         secrets: [{ key: 'api_key', label: 'API Key', inject: INJECT }],
       },
     });
-    expect(() =>
-      handleGhostSetupStatusRequest({
+    await expect(async () => {
+      await handleGhostSetupStatusRequest({
         id: 'demo',
         getRuntimeManifest: () => m,
         probesFor: () =>
@@ -726,7 +726,7 @@ describe('handleGhostSetupStatusRequest · IPC handler 主体(规则 14)', () =>
               throw new Error('vault io failed');
             },
           }),
-      }),
-    ).toThrow('vault io failed');
+      });
+    }).rejects.toThrow('vault io failed');
   });
 });

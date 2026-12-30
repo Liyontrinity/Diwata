@@ -5,11 +5,11 @@ import { getRemoteOauthContext } from '../plugin-oauth/context.js';
 
 export interface GhostSetupConnectionExecutorDeps {
   getManifest(ghostId: string): GhostManifest | null;
-  getAssessment(ghostId: string): GhostSetupAssessment;
+  getAssessment(ghostId: string): GhostSetupAssessment | Promise<GhostSetupAssessment>;
   manager: Pick<GhostConnectionManager, 'upsert'>;
   emitChange(ghostId: string, key: string): void;
 }
-export function executeGhostSetupConnectionSubmission(
+export async function executeGhostSetupConnectionSubmission(
   deps: GhostSetupConnectionExecutorDeps,
   args: {
     ghostId: string;
@@ -18,14 +18,14 @@ export function executeGhostSetupConnectionSubmission(
     value: PluginConnectionInput;
     onCommitted?(): void;
   },
-): boolean {
+): Promise<boolean> {
   const remote = getRemoteOauthContext();
   if (!remote?.submitConnection) return false;
   remote.assertCurrent();
   const value = parsePluginConnectionInput(args.value);
   const manifest = deps.getManifest(args.ghostId);
   if (!manifest || JSON.stringify(manifest) !== args.expectedManifest) return false;
-  const assessment = deps.getAssessment(args.ghostId);
+  const assessment = await Promise.resolve(deps.getAssessment(args.ghostId));
   const item = assessment.groups
     .flatMap((g) => g.items)
     .find(

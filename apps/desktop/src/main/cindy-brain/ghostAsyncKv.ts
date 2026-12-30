@@ -1,7 +1,7 @@
 // Async key-value interface for ghost KV storage.
 // This is the contract that all three stores (GhostModelsEndpointStore,
 // GhostHarnessesEndpointStore, GhostKvProtocolStore) will eventually use.
-// It is NOT yet wired into production callers; the legacy GhostKvStore remains.
+// Production callers use this async contract; the legacy sync GhostKvStore is only the storage backend behind adaptLegacyGhostKvStore.
 
 /**
  * Async key-value store interface.
