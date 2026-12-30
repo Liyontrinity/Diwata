@@ -59,6 +59,6 @@ No legacy ghost KV consumer remains. The sync `GhostKvStore` interface in `ghost
 ## Piece 7 backend
 
 - Backend module: `apps/desktop/src/main/cindy-brain/ghostKvBackend.ts` exports `createGhostKvBackend` implementing `AsyncGhostKvStore` (get/set/delete) plus endpoint read/write.
-- Storage layout is unchanged (`{rootDir}/{instanceKey}.json`), so existing ghost-KV files are read directly by the new backend; no data migration step is required and no data is lost.
+- Storage layout is unchanged (`{rootDir}/{instanceKey}.json`); compatibility is proven by `apps/desktop/src/main/cindy-brain/__tests__/ghostKvBackendLegacyCompat.test.ts` (10 tests: both directions, missing/deleted key, malformed record, namespace isolation, real child-process writes). No data-copy migration is required.
 - Writes are atomic (tmp file + rename) and protected by the cross-process lock in `apps/desktop/src/main/locking/crossProcessLock.ts`; a set/delete promise resolves only after the write is on disk.
 - No production code imports or calls the legacy synchronous `GhostKvStore` or the adapters; the legacy module remains only as the historical implementation.
