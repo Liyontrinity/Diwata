@@ -633,8 +633,8 @@ import {
   setGhostWakeHandler,
 } from './runtime/electronSandboxAdapter.js';
 import { CURRENT_CINDY_REGION } from '../../shared/brandRegion.js';
-import { createGhostKvStore, type GhostKvStore } from './ghostKvStore.js';
-import { adaptLegacyEndpointStore, adaptLegacyGhostKvStore, type AsyncGhostKvStore } from './ghostAsyncKv.js';
+import { createGhostKvBackend, type GhostKvBackend } from './ghostKvBackend.js';
+import { type AsyncGhostKvStore } from './ghostAsyncKv.js';
 import { createSettingsFileStore } from '../app-settings/settingsFileStore.js';
 import { createDesktopGhostUninstallDataCleanup } from './ghostUninstallData.desktop.js';
 import { ghostUninstallPackageOptions, runGhostUninstall, runGhostUninstallInApprovalLock, type GhostUninstallLedgerCompletion, type GhostUninstallOptions } from './ghostUninstallCore.js';
@@ -3614,11 +3614,11 @@ const mailRecordsStore = () => createMailDraftRecordStore({
 });
 
 function mailLegacyKvStore(): AsyncGhostKvStore {
-  const fallback = createGhostKvStore({
+  const fallback = createGhostKvBackend({
     getRootDir: () => ownerScopedUserDataPath('ghost-kv'),
     log,
   });
-  return adaptLegacyGhostKvStore(ghostSetupKvStore ?? fallback);
+  return (ghostSetupKvStore ?? fallback) as AsyncGhostKvStore;
 }
 
 let cardActionDispatcherSingleton: GhostCardActionDispatcher | null = null;
@@ -3985,12 +3985,12 @@ export const ghostNativeRecoveryObserver: NonNullable<AgentDeps['nativeRecoveryO
     },
   };
 };
-const publishedModelsStore = () => createGhostKvStore({
+const publishedModelsStore = () => createGhostKvBackend({
   getRootDir: () => ownerScopedUserDataPath('ghost-published-models'),
   log,
 });
 
-const publishedHarnessesStore = () => createGhostKvStore({
+const publishedHarnessesStore = () => createGhostKvBackend({
   getRootDir: () => ownerScopedUserDataPath('ghost-published-harnesses'),
   log,
 });
@@ -7215,7 +7215,7 @@ export function readGitlabPluginToken(host: string): string | null {
   return getGhostConnectionManager().resolveTokenByHost(instance, CINDY_GITLAB_CONNECTION_KEY, host);
 }
 
-let ghostSetupKvStore: GhostKvStore | null = null;
+let ghostSetupKvStore: GhostKvBackend | null = null;
 
 function getGhostOauthReauthSuggest(
   runtimeManifest: GhostManifest,
@@ -7230,7 +7230,7 @@ async function getGhostSetupProbes(storeId: string, runtimeManifest: GhostManife
     secretSaved: ghostSecretSaved,
     oauth: getGhostOauthAccountManager(),
     connections: getGhostConnectionManager(),
-    kv: ghostSetupKvStore ? adaptLegacyGhostKvStore(ghostSetupKvStore) : null,
+    kv: ghostSetupKvStore,
   }, storeId, runtimeManifest);
 }
 
@@ -7686,8 +7686,8 @@ export function getGhostStorageService(): HostStorageService {
     handoff: getGhostHandoffStore(),
     providers: createHostStorageProviders({
       kv: {
-        get: async id => { if (!ghostSetupKvStore) throw new Error('HOST_NOT_READY'); return adaptLegacyGhostKvStore(ghostSetupKvStore).get(id); },
-        set: async (id, value) => { if (!ghostSetupKvStore) throw new Error('HOST_NOT_READY'); await adaptLegacyGhostKvStore(ghostSetupKvStore).set(id, value); },
+        get: async id => { if (!ghostSetupKvStore) throw new Error('HOST_NOT_READY'); return ghostSetupKvStore.get(id); },
+        set: async (id, value) => { if (!ghostSetupKvStore) throw new Error('HOST_NOT_READY'); await ghostSetupKvStore.set(id, value); },
       }, kvChanged: id => getGhostSetupChangeBus().emit(id, { source: 'kv' }),
       files: getGhostFsSlot(), library: getGhostLibrarySlot(), handoff: getGhostHandoffStore(),
       media: createPluginFileAccess({ libraryPath: (id, relative) => getGhostLibrarySlot().resolvePanelFilePath(id, relative),
@@ -10157,7 +10157,7 @@ export function registerGhostIpc(
     const spawned = await runtime.spawn(ghost);
     return { state: spawned.ok ? spawned.state : runtime.stateOf(runtimeId) };
   });
-  const ghostKv = createGhostKvStore({
+  const ghostKv = createGhostKvBackend({
     getRootDir: () => ownerScopedUserDataPath('ghost-kv'),
     log,
     validate: (instance, value) => (readPluginHostUi(instance)?.host.settings ?? [])
@@ -10191,7 +10191,7 @@ export function registerGhostIpc(
     if (target) return isGhostAvailableForActiveSession(installedGhostStoragePart(target));
     return findGhostForInstanceId(ghostId) !== null;
   };
-  const asyncGhostKv = adaptLegacyEndpointStore(ghostKv);
+  const asyncGhostKv = ghostKv;
   setGhostKvStore({
     captureTarget: ghostInstallMutationTargetFor,
     isTargetCurrent: (ghostId, expectedTarget) => expectedTarget != null &&
@@ -10208,7 +10208,7 @@ export function registerGhostIpc(
     return handleGhostModelsRequest({
       ghostId, method, readBodyText, isCurrent,
       needs: () => (ghost ? ghost.manifest.models : null),
-      store: adaptLegacyEndpointStore(publishedModelsStore()),
+      store: publishedModelsStore(),
       onChanged: () => broadcastGhostsChanged(getGhostManager().list()),
     });
   });
@@ -10217,7 +10217,7 @@ export function registerGhostIpc(
     return handleGhostHarnessesRequest({
       ghostId, method, readBodyText, isCurrent,
       declared: () => (ghost ? ghost.manifest.harnesses : null),
-      store: adaptLegacyEndpointStore(publishedHarnessesStore()),
+      store: publishedHarnessesStore(),
       onChanged: (previous, current) => {
         reconcilePluginHarnesses();
         if (ghost && isByokAcpBridgeManifest(ghost.manifest)
@@ -11389,7 +11389,7 @@ export function registerGhostIpc(
           kvValue: async (key) => {
             if (kvSnapshot === null) {
               if (!ghostSetupKvStore) kvSnapshot = {};
-              else kvSnapshot = (await adaptLegacyGhostKvStore(ghostSetupKvStore).get(ghostId)) ?? {};
+              else kvSnapshot = (await ghostSetupKvStore.get(ghostId)) ?? {};
             }
             return kvSnapshot[key];
           },

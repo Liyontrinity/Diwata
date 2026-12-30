@@ -15,12 +15,13 @@ import { hostRuntimeLayout } from '../runtime-layout.mjs';
 import { GhostRuntime } from '../../../desktop/src/main/cindy-brain/runtime/GhostRuntime.js';
 import { GhostPipeDispatcher } from '../../../desktop/src/main/cindy-brain/pipeDispatcher.js';
 import { createGhostExecutionPipe } from '../../../desktop/src/main/cindy-brain/executionPipe.js';
-import { createGhostKvStore, removeGhostKvBestEffort } from '../../../desktop/src/main/cindy-brain/ghostKvStore.js';
+import { removeGhostKvBestEffort } from '../../../desktop/src/main/cindy-brain/ghostKvStore.js';
+import { createGhostKvBackend } from '../../../desktop/src/main/cindy-brain/ghostKvBackend.js';
 import { createGhostPageHandler } from '../../../desktop/src/main/cindy-brain/runtime/ghostPageHandler.js';
 import { handleGhostSecretsRequest } from '../../../desktop/src/main/cindy-brain/runtime/ghostSecretsEndpoint.js';
 import { isConnectionSecretReady } from '../../../desktop/src/main/cindy-brain/connectionAudienceResolver.js';
 import { handleGhostModelsRequest } from '../../../desktop/src/main/cindy-brain/runtime/ghostModelsEndpoint.js';
-import { adaptLegacyEndpointStore, adaptLegacyGhostKvStore } from '../../../desktop/src/main/cindy-brain/ghostAsyncKv.js';
+
 import { handleGhostHarnessesRequest } from '../../../desktop/src/main/cindy-brain/runtime/ghostHarnessesEndpoint.js';
 import { configurePluginHarnessRegistry, countRunningPluginEngineTurns, onPluginEngineTurnIdle, PLUGIN_USAGE_WORKER_FAILURE, reconcilePluginHarnesses } from '../../../desktop/src/main/cindy-brain/pluginHarnesses.js';
 import { pluginEngineAccountRoot } from '../../../desktop/src/main/plugin-engine-accounts/paths.js';
@@ -304,10 +305,10 @@ export async function createHostPluginRuntime(options: PluginRuntimeOptions) {
     return job;
   };
   const secret = createHostPluginSecrets(options.profileDir, options.ownerId, options.credentials);
-  const kv = createGhostKvStore({ getRootDir: () => root('ghost-kv'), log });
-  const asyncKv = adaptLegacyGhostKvStore(kv);
-  const models = createGhostKvStore({ getRootDir: () => root('ghost-published-models'), log });
-  const harnesses = createGhostKvStore({ getRootDir: () => root('ghost-published-harnesses'), log });
+  const kv = createGhostKvBackend({ getRootDir: () => root('ghost-kv'), log });
+  const asyncKv = kv;
+  const models = createGhostKvBackend({ getRootDir: () => root('ghost-published-models'), log });
+  const harnesses = createGhostKvBackend({ getRootDir: () => root('ghost-published-harnesses'), log });
   const mailRecords = createMailDraftRecordStore({ getRootDir: () => root('ghost-mail-records'), log });
   const identityLookup = {
     getGhostManager: () => options.manager,
@@ -680,17 +681,17 @@ export async function createHostPluginRuntime(options: PluginRuntimeOptions) {
       return Promise.reject(new Error('UNSUPPORTED_CAPABILITY: this Host service is not connected'));
     },
     pageHandler: (ghost, origin, pageCurrent) => createGhostPageHandler({ ghost, origin, isCurrent: () => !pausedReason() && pageCurrent(),
-      ghostKvStore: { read: async id => { guard(id)(); return await adaptLegacyEndpointStore(kv).read(id); }, write: async (id, value) => { guard(id)(); await adaptLegacyEndpointStore(kv).write(id, value); authorization.changes.emit(id, { source: 'kv' }); },
+      ghostKvStore: { read: async id => { guard(id)(); return await kv.read(id); }, write: async (id, value) => { guard(id)(); await kv.write(id, value); authorization.changes.emit(id, { source: 'kv' }); },
         captureTarget: id => revision(getGhost(id)), isTargetCurrent: (id, target) => !pausedReason() && current() && target === revision(getGhost(id)) },
       ghostWakeHandler: async id => { assertPluginAvailable(); const item = getGhost(id); if (!item) throw new Error('PLUGIN_PAGE_UNAVAILABLE');
         const spawned = await runtime.spawn(item); return { state: spawned.ok ? spawned.state : runtime.stateOf(id) }; },
       ghostAppContextProvider: options.appContext,
       ghostModelsHandler: input => handleGhostModelsRequest({ ...input, needs: () => getGhost(input.ghostId)?.manifest.models ?? null,
-        store: adaptLegacyEndpointStore(models), onChanged: () => publish('ghosts:changed', { ghosts: options.manager.list() }) }),
+        store: models, onChanged: () => publish('ghosts:changed', { ghosts: options.manager.list() }) }),
       ghostHarnessesHandler: input => handleGhostHarnessesRequest({
         ...input,
         declared: () => { const item = getGhost(input.ghostId); return item ? item.manifest.harnesses : null; },
-        store: adaptLegacyEndpointStore(harnesses),
+        store: harnesses,
         onChanged: () => reconcilePluginHarnesses(),
       }),
       ghostSecretsHandler: async input => {

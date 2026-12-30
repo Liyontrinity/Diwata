@@ -63,3 +63,9 @@ Rules:
 - Settings code must never regain its write interface (PluginSettingsStore stays read-only).
 - It will be replaced by an async key-value contract with compatibility tests in a separate milestone.
 - Do not describe it as retired.
+
+## Piece 7 (ghost KV backend)
+
+- Backend: `apps/desktop/src/main/cindy-brain/ghostKvBackend.ts` (`createGhostKvBackend`), implementing `AsyncGhostKvStore`.
+- No production caller uses the legacy synchronous store or the adapters; the legacy module remains historical implementation only.
+- Migration: storage layout unchanged, so existing files are read directly; no data migration step required.
