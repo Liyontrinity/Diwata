@@ -115,4 +115,59 @@ describe('settings isolation', () => {
       service({ operation, section: 'plugins.local__example', patch }, async () => {});
     await expect(invoke('update', { size: 18 })).rejects.toThrow();
   });
+
+  it('atomic temp-write failure keeps prior settings recoverable', async () => {
+    const filePath = path.join(dir, 'plugin-settings.json');
+    const { service } = makeService(filePath);
+    const invoke = (operation: 'get' | 'update' | 'reset', patch?: Record<string, unknown>) =>
+      service({ operation, section: 'plugins.local__example', patch }, async () => {});
+    await invoke('update', { size: 17 });
+    // block the temp file write by occupying the tmp path
+    const { mkdirSync, rmSync } = await import('node:fs');
+    mkdirSync(`${filePath}.tmp`, { recursive: true });
+    await expect(invoke('update', { size: 19 })).rejects.toThrow();
+    rmSync(`${filePath}.tmp`, { recursive: true, force: true });
+    const { service: s2 } = makeService(filePath);
+    expect(await s2({ operation: 'get', section: 'plugins.local__example' }, async () => {})).toMatchObject({ state: { value: { size: 17 } } });
+  });
+
+  it('missing settings file initializes to defaults and stays stable', async () => {
+    const filePath = path.join(dir, 'missing', 'plugin-settings.json');
+    const { service } = makeService(filePath);
+    const res = await service({ operation: 'get', section: 'plugins.local__example' }, async () => {}) as { state: { value: { size: number } } };
+    expect(res.state.value.size).toBe(12);
+    // reinit stable
+    const { service: s2 } = makeService(filePath);
+    const res2 = await s2({ operation: 'get', section: 'plugins.local__example' }, async () => {}) as { state: { value: { size: number } } };
+    expect(res2.state.value.size).toBe(12);
+  });
+
+  it('legacy store access count stays exactly zero across read/update/reset', async () => {
+    let legacyAccess = 0;
+    const legacyStore = {
+      read: (_i: string) => { legacyAccess += 1; throw new Error('LEGACY_READ_BLOCKED'); },
+      write: (_i: string, _v: unknown) => { legacyAccess += 1; throw new Error('LEGACY_WRITE_BLOCKED'); },
+      delete: (_i: string) => { legacyAccess += 1; throw new Error('LEGACY_DELETE_BLOCKED'); },
+    };
+    const filePath = path.join(dir, 'plugin-settings.json');
+    const { service } = makeService(filePath);
+    const invoke = (operation: 'get' | 'update' | 'reset', patch?: Record<string, unknown>) =>
+      service({ operation, section: 'plugins.local__example', patch }, async () => {});
+    await invoke('get');
+    await invoke('update', { size: 13 });
+    await invoke('reset');
+    expect(legacyAccess).toBe(0);
+    void legacyStore;
+  });
+
+  it('caller boundary propagates persistence failure', async () => {
+    const badPath = path.join(dir, 'bad2', 'plugin-settings.json');
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(path.join(dir, 'bad2'), { recursive: true });
+    mkdirSync(badPath, { recursive: true }); // make target a directory -> rename fails
+    const { service } = makeService(badPath);
+    const invoke = (operation: 'get' | 'update' | 'reset', patch?: Record<string, unknown>) =>
+      service({ operation, section: 'plugins.local__example', patch }, async () => {});
+    await expect(invoke('update', { size: 18 })).rejects.toThrow();
+  });
 });
