@@ -16,6 +16,7 @@ export interface PluginSettingsReadStore {
 export interface PluginSettingsPersistence {
   read(instance: string): Record<string, unknown> | Promise<Record<string, unknown>>;
   write(instance: string, value: Record<string, unknown>): void | Promise<void>;
+  lockFile?: string;
 }
 
 // Back-compat alias: legacy name now resolves to the read-only interface.
@@ -56,6 +57,7 @@ export function createPluginSettingsSections(
   entries: readonly PluginSettingsEntry[],
   readStore: PluginSettingsReadStore,
   persist: (instance: string, value: Record<string, unknown>) => void | Promise<void>,
+  lockFile?: string,
 ): AppSettingsSection[] {
   return entries.filter(entry => entry.settings.length).map(entry => {
     const mutex = createMutex();
@@ -103,5 +105,5 @@ export function createPluginSettingsSections(
 let ports: (PluginSettingsPersistence & { entries(): readonly PluginSettingsEntry[] }) | undefined;
 export function configurePluginSettings(value: NonNullable<typeof ports>): void { ports = value; }
 export const pluginSettingsSections = (): AppSettingsSection[] => ports
-  ? createPluginSettingsSections(ports.entries(), { read: (i) => ports!.read(i) }, (i, v) => ports!.write(i, v))
+  ? createPluginSettingsSections(ports.entries(), { read: (i) => ports!.read(i) }, (i, v) => ports!.write(i, v), ports.lockFile)
   : [];

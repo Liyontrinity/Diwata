@@ -20,6 +20,7 @@ describe('settings isolation', () => {
       [{ instance: 'local__example', title: 'Example', settings, assertCurrent() {} }],
       createReadOnlySettingsStore({ read: (i) => fileStore.read(i) }),
       (instance, value) => fileStore.write(instance, value),
+      fileStore.lockFile,
     );
     return { service: createAppSettingsService(sections), fileStore };
   }

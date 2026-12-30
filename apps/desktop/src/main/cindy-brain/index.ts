@@ -10181,6 +10181,7 @@ export function registerGhostIpc(
       await settingsFileStore.write(instance, value);
       getGhostSetupChangeBus().emit(instance, { source: 'kv' });
     },
+    lockFile: settingsFileStore.lockFile,
   });
   const ghostInstalled = (ghostId: string): boolean => {
     if (isAppSessionBoundaryPending()) return false;

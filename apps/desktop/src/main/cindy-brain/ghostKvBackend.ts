@@ -56,6 +56,7 @@ function fileFor(rootDir: string, instanceKey: string): string {
 export interface GhostKvBackend {
   get(key: string): Promise<Record<string, unknown> | undefined>;
   set(key: string, value: Record<string, unknown>): Promise<void>;
+  update(key: string, mutator: (current: Record<string, unknown> | undefined) => Record<string, unknown>): Promise<void>;
   delete(key: string): Promise<void>;
   read(ghostId: string): Promise<Record<string, unknown>>;
   write(ghostId: string, value: Record<string, unknown>): Promise<void>;
@@ -114,6 +115,28 @@ export function createGhostKvBackend(options: {
         throw new GhostKvBackendError('INVALID_VALUE', 'invalid registered setting');
       }
       await withLock(lockFile, `ghost-kv:${key}`, async () => {
+        await ensureDir(file);
+        await atomicWrite(file, text);
+        onWrite?.(key);
+      });
+    },
+
+    async update(key: string, mutator: (current: Record<string, unknown> | undefined) => Record<string, unknown>): Promise<void> {
+      const file = fileFor(getRootDir(), key);
+      await withLock(lockFile, `ghost-kv:${key}`, async () => {
+        let current: Record<string, unknown> | undefined;
+        try {
+          const text = await fs.readFile(file, 'utf8');
+          const parsed = JSON.parse(text);
+          if (isPlainObject(parsed)) current = parsed;
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+        }
+        const value = mutator(current);
+        const text = serialize(value);
+        if (validate && !validate(key, value)) {
+          throw new GhostKvBackendError('INVALID_VALUE', 'invalid registered setting');
+        }
         await ensureDir(file);
         await atomicWrite(file, text);
         onWrite?.(key);
