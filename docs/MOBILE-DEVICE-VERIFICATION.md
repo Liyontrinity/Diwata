@@ -1,5 +1,31 @@
 # Mobile device verification procedure (Android, phone only)
 
+## Quick start (one copy-paste block)
+
+Run this whole block on the phone (Termux) or any shell with git and bash.
+It fetches the branch, checks out the tip commit, runs the evidence collector,
+and shows the file to send back.
+
+```sh
+cd ~
+rm -rf Diwata
+git clone https://github.com/Liyontrinity/Diwata.git
+cd Diwata
+git fetch origin diwata/native-app-control-foundation
+git checkout diwata/native-app-control-foundation
+git rev-parse HEAD
+bash scripts/collect-device-evidence.sh
+ls -la docs/evidence/
+```
+
+Send back the newest file `docs/evidence/device-run-*.txt` (and any in-app logs).
+The script prints one line per register item with PASS / FAIL / SKIP /
+MANUAL-NEEDED, the raw command, and the exit code. It never marks a manual item
+PASS. Android-only items report SKIP with a clear reason when run on a non-Android
+box.
+
+---
+
 This document is a procedure for Liyontrinity to run on an Android phone. No PC is required for the steps that can run on a phone. Steps that need a build machine are marked as such and are NOT RUN. Cloud test evidence is listed separately and is not device evidence. Cloud completion is not device certification.
 
 Tested branch: `diwata/native-app-control-foundation`

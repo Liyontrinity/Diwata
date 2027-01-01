@@ -1,0 +1,34 @@
+=== DIWATA device evidence run ===
+Timestamp: 2027-01-01T16:13:03+00:00
+Commit SHA: 5921ac464dee90b9f3707f063c58a8dfc2ccd654
+Branch: diwata/native-app-control-foundation
+Git status:  M docs/MOBILE-DEVICE-VERIFICATION.md;?? docs/evidence/;?? scripts/collect-device-evidence.sh;
+Device model: x86_64
+Android version: not-android
+Termux: no
+Node: v24.22.1
+Termux prefix: not-set
+App version (mobile): "version": "0.1.0"
+Android versionCode: "versionCode": 10
+
+ITEM 1: Android build / Gradle compile | SKIP | cmd:  | exit: n/a | reason: Android SDK/Gradle not available in this environment
+ITEM 2: APK install and launch | MANUAL-NEEDED | cmd:  | exit: n/a | action: Install the APK from Downloads, launch from app drawer; observe splash then main screen within 10s; no crash dialog.
+ITEM 3: Real background-to-foreground transition | MANUAL-NEEDED | cmd:  | exit: n/a | action: Background the app with the home button, reopen it; confirm no data loss and the screen restores.
+ITEM 4: OS process kill and relaunch | MANUAL-NEEDED | cmd:  | exit: n/a | action: Force-stop the app from Android Settings, relaunch; confirm persisted state survives.
+ITEM 5: Reboot and startup recovery | MANUAL-NEEDED | cmd:  | exit: n/a | action: Reboot the phone, reopen the app; confirm state is intact.
+ITEM 6: Runtime permission prompt and denial | MANUAL-NEEDED | cmd:  | exit: n/a | action: Trigger a permission prompt, deny it; confirm graceful handling and no crash.
+ITEM 7: Permission revocation | MANUAL-NEEDED | cmd:  | exit: n/a | action: Revoke a permission in Android Settings, return to the app; confirm no crash.
+ITEM 8: Real-device storage permission / storage-unavailable behavior | MANUAL-NEEDED | cmd:  | exit: n/a | action: Make storage unavailable, use the app; confirm the failure is handled and no crash.
+ITEM 9: OEM battery optimization / background restrictions | MANUAL-NEEDED | cmd:  | exit: n/a | action: Enable battery optimization, background the app; confirm survival or document the limitation.
+ITEM 10: Accessibility service behavior | MANUAL-NEEDED | cmd:  | exit: n/a | action: Enable the accessibility service, use the app; confirm no crash and the expected behavior.
+ITEM 11: Real-device persistence and restart (cloud proxy) | PASS | cmd: cd apps/desktop && npx vitest run src/main/app-settings/__tests__/settingsIsolation.test.ts | exit: 0 | reason: cloud simulation of persistence and restart
+ITEM 12: Cross-process storage locking on device (cloud proxy) | PASS | cmd: cd apps/desktop && npx vitest run src/main/app-settings/__tests__/settingsFileStoreChildProcess.test.ts src/main/cindy-brain/__tests__/ghostKvBackendChildProcess.test.ts | exit: 0 | reason: cloud simulation of cross-process locking
+ITEM 13: Atomic write failure recovery on device (cloud proxy) | PASS | cmd: cd apps/desktop && npx vitest run src/main/app-settings/__tests__/settingsIsolation.test.ts | exit: 0 | reason: cloud simulation of atomic write failure recovery
+ITEM 14: Legacy storage isolation on device (cloud proxy) | PASS | cmd: cd apps/desktop && npx vitest run src/main/app-settings/__tests__/settingsIsolation.test.ts | exit: 0 | reason: cloud simulation of legacy isolation
+ITEM 15: Settings read / update / reset persistence across restart (cloud proxy) | PASS | cmd: cd apps/desktop && npx vitest run src/main/app-settings/__tests__/settingsIsolation.test.ts src/main/app-settings/__tests__/settingsFileStoreChildProcess.test.ts | exit: 0 | reason: cloud simulation of settings read, update and reset
+ITEM 16: Ghost-KV deadlock absence under rapid switching (cloud proxy) | PASS | cmd: cd apps/desktop && npx vitest run src/main/cindy-brain/__tests__/ghostKvBackendChildProcess.test.ts | exit: 0 | reason: cloud simulation of ghost-KV deadlock check
+
+=== SUMMARY ===
+PASS: 6  FAIL: 0  SKIP: 1  MANUAL-NEEDED: 9
+Evidence file: /workspace/chats/f3617d656a40e3b8db4d4a8a/docs/evidence/device-run-2027-01-01-1613.txt
+=== END ===
